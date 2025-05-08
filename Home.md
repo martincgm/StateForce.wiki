@@ -1,118 +1,83 @@
-# StateForce Documentation
+# 🛡️ StateForce Documentation
 
-## Introduction
-### Description
-**StateForce** is a platform designed to help Mexican states manage and optimize their emergency resources, such as ambulances, rescue trucks, firefighters, and hospital occupancy. The system aims to enhance decision-making and resource distribution during critical situations.
+## 🚀 Introduction
 
-### Objectives
-- Improve the efficiency of emergency resource management.
-- Provide real-time information on resource availability and location.
-- Facilitate planning and operational analysis.
+### 📌 What is StateForce?
 
-### Scope
-- **Included:**
-  - Registration and tracking of emergency resources.
-  - Real-time monitoring dashboard.
-  - Report generation.
-- **Excluded:**
-  - Direct control of operations or dispatch.
+**StateForce** is a state-level emergency resource management platform. It empowers public agencies to monitor, analyze, and optimize the availability and distribution of resources such as **ambulances, rescue units, fire brigades, and hospital capacity** in real time. The goal is to improve responsiveness and coordination during emergency situations.
 
----
+### 🎯 Objectives
 
-## Requirements
-### Functional Requirements
-- User authentication and role-based access (via email and Google login).
-- Administrative dashboard for resource monitoring.
-- API integration for geolocation and maps.
-- Monthly resource usage reporting.
+* Maximize the operational efficiency of emergency response services.
+* Provide **real-time visibility** of resource status and location.
+* Support **strategic planning** and **operational decision-making** through actionable insights.
 
-### Non-Functional Requirements
-- Scalability to support multiple states and thousands of resources.
-- Real-time response for critical queries (<1 second).
-- Data security and privacy compliance.
+### 🔍 Scope
+
+* ✅ **Included:**
+
+  * Registration and real-time tracking of emergency assets.
+  * Live monitoring dashboard with location and operational views.
+  * Resource utilization reporting and historical data export.
+
+* ❌ **Excluded:**
+
+  * Direct dispatch or intervention in emergency operations.
+  * Real-time communication with field units.
 
 ---
 
-## Project Structure
-### Architecture
-- **Backend:** Ruby on Rails
-- **Database:** PostgreSQL
-- **Frontend:** (IDK)
-- **APIs:** (IDK)
+## 📋 Requirements
 
-### High-Level Diagram
-(User Flow)
+### ✅ Functional Requirements
 
----
+* Secure user authentication (email and Google OAuth).
+* Role-based access control (e.g. admin, guest).
+* Interactive dashboard for monitoring and reporting.
+* Monthly summaries and performance analytics.
 
-## Database Design
-### Entity-Relationship Diagram
-(Diagram)
+### ⚙️ Non-Functional Requirements
 
-### Key Tables
-- **Users:** Handles authentication and roles.
-- **Resources:** Stores information on emergency resources.
-- **Incidents:** Logs incidents and resource usage.
-- **Reports:** Tracks historical data and analytics.
+* Horizontal **scalability** to support multiple states and thousands of assets.
+* **Real-time performance** (sub-second latency for critical data).
+* **Data security** compliant with privacy and regulatory standards.
 
 ---
 
-## Roadmap
-### Phases
-1. **Phase 1:** Initial setup, authentication, and user management.
-2. **Phase 2:** Resource registration and real-time monitoring.
-3. **Phase 3:** Integration with geolocation and maps.
-4. **Phase 4:** Reporting and data analysis.
+## 🧱 System Architecture
 
-### Tasks
-- Set up Devise for email and Google authentication.
-- Design initial database schema.
-- Develop API for resource registration and queries.
+### 🧩 Stack Overview
 
----
+* **Framework:** Ruby on Rails (API + Views)
+* **Database:** PostgreSQL
+* **Real-time:** Hotwire (Turbo + Stimulus), Redis
+* **Authentication:** Devise + OmniAuth (Google)
+* **Deployment:** Heroku
 
-## Use Cases
-### Example Scenarios
-1. **Administrator Monitoring:** View available ambulances in a specific area.
-2. **Incident Reporting:** Log and track the resources deployed to a rescue mission.
-3. **Report Generation:** Generate a monthly report on resource usage.
+### 📌 High-Level Diagram
+
+[User Flow](#)
 
 ---
 
-## Collaboration Guidelines
-### Contributing
-- Clone the repository: `git clone <repo-url>`
-- Install dependencies: `bundle install`
-- Set up the database: `rails db:setup`
+## 📊 Dashboard Preview
 
-### Coding Standards
-- Follow Ruby style guide conventions.
-- Use meaningful commit messages.
-- Write tests for new features.
+![Panel de Gestión de Emergencias](https://github.com/user-attachments/assets/ce565779-9be2-4483-a7c4-7456670ac9a7)
 
 ---
 
-## Maintenance
-### Updates and Monitoring
-- Regularly update dependencies.
-- Run tests before deploying new features.
-- Monitor application performance using tools like New Relic or Skylight.
+## 🗃️ Database Schema
 
-### Backup Policy
-- Schedule daily database backups.
-- Store backups securely in cloud storage.
+Explore the full schema and relationships here:
+🔗 [Database Wiki Page](https://github.com/martinmendozadev/StateForce/wiki/DataBase)
 
 ---
 
-## Tools
-### Diagram Tools
-- **Lucidchart:** For architecture and database diagrams.
-- **dbdiagram.io:** For database schema.
+## 🤝 Collaboration Guidelines
 
-### Task Management
-- **GitHub Projects:** Organize tasks using Kanban boards.
-- **Trello or Notion:** For detailed planning.
+### 💡 Best Practices
 
-### Documentation
-- **GitHub Wiki:** Structure and store all project documentation.
-- **Markdown Files:** Use `.md` files for quick guides and README updates.
+* Follow [Ruby Style Guide](https://rubystyle.guide/).
+* Use **clear, descriptive commit messages**.
+* Always write **tests** for new features and critical fixes.
+* Keep pull requests focused and well-documented.
