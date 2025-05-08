@@ -10,7 +10,7 @@ Welcome to the **StateForce** database wiki page. This section serves as the cen
 We use **PostgreSQL** as our relational database engine.
 
 * **Version**: `>= 17.4`
-* Chosen for: stability, strong data integrity, and support for geospatial data (via PostGIS, future-proofing our needs).
+* Chosen for: stability, strong data integrity, and support for geospatial data.
 
 ---
 
@@ -34,7 +34,7 @@ To spin up the database in your local environment:
 
 #### 1. **Install PostgreSQL**
 
-Make sure PostgreSQL is installed on your system (via Homebrew or another method):
+Make sure PostgreSQL is installed on your system:
 
 ```bash
 psql --version
@@ -42,11 +42,12 @@ brew install postgresql
 brew services start postgresql
 ```
 
-#### 3. **Database Configuration**
+#### 2. **Database Configuration**
 
 Check `config/database.yml` for credentials and connection settings and set the environment variables at .env file
 
-#### 2. **Setup the Database**
+
+#### 3. **Setup the Database**
 
 In your Rails project, run:
 
@@ -59,7 +60,8 @@ rails db:create db:migrate db:seed
 
 ### 🌱 Seed Data
 
-We use a `db/seeds.rb` file to prepopulate the database to development:
+We use a `db/seeds.rb` file to prepopulate the database to development.
+
 To seed the database:
 
 ```bash
