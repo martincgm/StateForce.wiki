@@ -37,10 +37,14 @@ To spin up the database in your local environment:
 Make sure PostgreSQL is installed on your system (via Homebrew or another method):
 
 ```bash
+psql --version
 brew install postgresql
 brew services start postgresql
-psql --version
 ```
+
+#### 3. **Database Configuration**
+
+Check `config/database.yml` for credentials and connection settings and set the environment variables at .env file
 
 #### 2. **Setup the Database**
 
@@ -50,9 +54,6 @@ In your Rails project, run:
 rails db:create db:migrate db:seed
 ```
 
-#### 3. **Database Configuration**
-
-Check `config/database.yml` for credentials and connection settings and set the environment variables at .env file
 
 ---
 
