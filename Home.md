@@ -62,7 +62,7 @@
 
 ## 📊 Dashboard Preview
 
-![Panel de Gestión de Emergencias](https://github.com/user-attachments/assets/ce565779-9be2-4483-a7c4-7456670ac9a7)
+![ChatGPT Image 19 may 2025, 11_06_36 a m](https://github.com/user-attachments/assets/a17f551d-e9e3-4ed1-98cb-3f38f6a83bc5)
 
 ---
 
