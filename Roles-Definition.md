@@ -7,38 +7,38 @@ This page describes the different user roles available in **StateForce** and the
 ## 👥 Available Roles
 
 ### 1. **Administrator**
-- Has full access to all features and settings across the system.
-- Can manage users, roles, permissions, and system-wide configurations.
-- Can access audit logs and system metrics for compliance and maintenance.
-- Manages global system configuration and institutions profiles.
-- Has access to audit logs and activity tracking.
+- **Full System Access:** Can access all features and settings across the platform.
+- **User Management:** Add, remove, and update users, roles, and permissions.
+- **System Configuration:** Manage global system settings, agency profiles, and integrations.
+- **Audit Logs:** View activity logs and system metrics for compliance and maintenance.
+- **Reports:** Generate detailed system-wide reports and statistics.
+- **Resource Management:** Can oversee resource allocation and approve operator assignments.
 
 ### 2. **Operator**
-- Focused on field and real-time operations.
-- Can create and update emergency incidents, assign resources (e.g. ambulances, fire brigades), and change statuses.
-- Has access to resource dashboards, track resources locations, and manage on-duty personnel.
-- Cannot modify system configuration or manage users.
+- **Incident Management:** Create, update, and close emergency incidents.
+- **Resource Allocation:** Assign resources such as ambulances, fire brigades, and rescue units.
+- **Real-time Operations:** Track live resource locations and statuses on dashboards.
+- **Personnel Management:** Manage on-duty personnel schedules and availability.
+- **Role Limitations:** Cannot modify system configurations, manage users, or access sensitive audit logs.
 
 ### 3. **Supervisor**
-- Oversees operator activity and ensures effective resource distribution.
-- Can monitor incidents, access live updates, and generate operational and historical reports.
-- Has visibility into system usage and incident statistics.
-- Cannot modify user data, configurations, or assign roles.
-- May approve or reject resource reassignments.
-
-
+- **Operational Oversight:** Monitor operator activity and ensure effective resource distribution.
+- **Incident Monitoring:** Track live updates and statuses of emergency incidents.
+- **Reports & Statistics:** Generate operational and historical reports for analysis.
+- **Resource Approval:** Approve or reject resource reassignment requests made by operators.
+- **Role Limitations:** Cannot modify user roles, system settings, or directly assign resources.
 
 ### 4. **Guest**
-- Has read-only access to selected public dashboards or shared reports.
-- Intended for external auditors, temporary users, or partner institutions with limited access needs.
-- Cannot interact with or modify any operational data.
+- **Read-Only Access:** View selected public dashboards and shared reports.
+- **External Collaboration:** Intended for auditors, temporary users, or partner institutions.
+- **Role Limitations:** Cannot interact with or modify operational data or configurations.
 
 ---
 
 ## 📊 Role Matrix Overview
 
 | Action/Permission               | Administrator | Operator | Supervisor | Guest |
-|------------------------------- |:-------------:|:--------:|:----------:|:-----:|
+|-------------------------------- |:-------------:|:--------:|:----------:|:-----:|
 | Manage users and roles         |      ✓        |          |            |       |
 | Configure system settings      |      ✓        |          |            |       |
 | View incident reports          |      ✓        |    ✓     |     ✓      |   ✓   |
@@ -47,6 +47,7 @@ This page describes the different user roles available in **StateForce** and the
 | Monitor real-time operations   |      ✓        |    ✓     |     ✓      |   ✓   |
 | Access live geospatial data    |      ✓        |    ✓     |     ✓      |   ✓   |
 | Generate statistics/reports    |      ✓        |          |     ✓      |       |
+| Approve resource assignments   |      ✓        |          |     ✓      |       |
 | View activity logs             |      ✓        |          |     ✓      |       |
 | Access read-only dashboards    |      ✓        |    ✓     |     ✓      |   ✓   |
 
@@ -54,10 +55,11 @@ This page describes the different user roles available in **StateForce** and the
 
 ## 📌 Additional Notes
 
-- Roles can be customized per agency in future versions.
-- Role permissions follow the principle of least privilege, ensuring minimal necessary access.
-- When assigning roles, always validate the operational scope and clearance level of the user.
+- **Customizable Roles:** Future versions of StateForce may allow agencies to create custom roles based on their operational needs.
+- **Principle of Least Privilege:** Permissions are restricted to ensure users only access what is necessary for their role.
+- **Role Assignment:** Always validate the clearance level and operational scope of the user before assigning roles.
+- **Feedback:** For recommendations or modifications to role definitions, contact a system administrator or the project lead.
 
 ---
 
-For suggestions or changes to role definitions, please contact a system administrator or the project lead.
+This detailed breakdown ensures clarity and structure in role-based access control, empowering agencies to operate efficiently and securely.
