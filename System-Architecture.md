@@ -13,7 +13,7 @@ StateForce is a web-based platform used by government agencies to manage **emerg
 - Designed for mobile-first field operations and centralized supervision.
 - Implements domain-driven design principles for maintainability and scalability.
 
-> 🔗 [View architecture diagram](./architecture-diagram.md)
+> 🔗 [View architecture diagram](./Architecture-Diagram)
 
 ---
 
@@ -42,10 +42,10 @@ StateForce is a web-based platform used by government agencies to manage **emerg
   - `users`, `roles`, `units`, `incidents`, `hospitals`, `reports`, `messages`
 - **Features:**
   - Ensures data consistency through foreign key constraints.
-  - Indexes for optimized queries (e.g., incident lookups).
+  - Indexes for optimized queries (incident lookups).
   - Audit logs for tracking sensitive operations.
 
-> For more details, visit [Database Wiki](./database.md)
+> For more details, visit [Database Wiki](./DataBase)
 
 ---
 
@@ -56,7 +56,7 @@ StateForce is a web-based platform used by government agencies to manage **emerg
   - Responsive design using TailwindCSS utility classes.
 - **Frontend Features:**
   - Turbo Streams provide dynamic UI updates without manual WebSocket handling.
-  - StimulusJS controllers modularize behavior (e.g., filters, modals, maps).
+  - StimulusJS controllers modularize behavior (filters, modals, maps).
   - Accessible design compliant with WCAG 2.1.
 
 ---
@@ -151,7 +151,7 @@ sequenceDiagram
 
 - **HTTPS enforced** on all environments.
 - **Encrypted credentials** using `config/credentials.yml.enc`.
-- **Audit Logs:** Track sensitive actions (e.g., login attempts, role changes, resource reassignments).
+- **Audit Logs:** Track sensitive actions (login attempts, role changes, resource reassignments).
 - **Rate Limiting:** Prevent abuse of APIs and endpoints.
 - **CSRF Protection:** Enabled for all forms and requests.
 - **Content Security Policy (CSP):** Configured headers to block unauthorized scripts.
@@ -160,11 +160,6 @@ sequenceDiagram
 
 ## 📂 Additional Resources
 
-- [Role Access Policy](./role-access-policy.md)
-- [Flow Diagrams](./flows.md)
-- [StateForce Design System](./style-guide.md)
-
----
-
-> 💡 **Proposals for Architecture Changes:**  
-Submit a pull request or initiate a discussion for any major updates.
+- [Role Access Policy](./Users-Flow)
+- [User Flow Diagrams](./User-Flow-Actions)
+- [Style-Guide](./Style-Guide)
