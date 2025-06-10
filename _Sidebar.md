@@ -37,4 +37,7 @@ Welcome to the StateForce Wiki! Use this sidebar to navigate through the documen
 
 ---
 
+## 📎 Others
+- [Files Relevant](./Files-Relevant-to-the-Project)
+
 This sidebar provides quick access to all the documentation pages. For detailed information, click on the desired section.
