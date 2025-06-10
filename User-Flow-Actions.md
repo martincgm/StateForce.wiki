@@ -2,1738 +2,736 @@
 
 This page provides detailed diagrams for specific user actions within the **StateForce** platform. These actions represent critical workflows such as creating events, registering institutions, managing resources, and handling patients. Each diagram illustrates the steps involved, from user interaction to API calls and database updates, including happy paths and error scenarios.
 
----
 
 ## **Core Concepts for Developers**
 
-Before diving into the flows, it's important to understand the guiding principles derived from the operational manual and the ERD:
+Before diving into the specific action flows, it's important to understand the guiding principles derived from the operational context of StateForce and its Entity-Relationship Diagram (ERD):
 
-### 🧑‍💻 **Key Concepts**
+### 🧑‍💻 **Key Operational Concepts**
 
-1. **Central Coordination (`CRUM`):** Users with roles such as `Dispatcher` or `Manager`, operating within a coordination center (`coordination_center`), orchestrate emergency responses.
-   
-2. **Patient-Centric Workflow:** Tables like `patients`, `patient_vitals`, and `patient_transfers` are pivotal, enabling full tracking of a patient's journey from incident to medical facility.
-
-3. **Communication Logging:** The `communications_log` table maintains auditable records of significant communications (e.g., radio, phone) related to events.
-
-4. **Resource Management:** The `resources` table tracks resource availability (`status`, `available_units`) for dispatchers making assignment decisions.
+1.  **Central Coordination (`CRUM` Focus):** Users with roles such as `Dispatcher` or `Manager`, often operating within a `coordination_center` (a type of `institution`), are central to orchestrating emergency responses. Their actions drive event management and resource allocation.
+2.  **Patient-Centric Workflow:** The system is designed to track a patient's journey comprehensively. Tables like `patients` (if it were present, or implied by event details), `patient_vitals` (if present), and `patient_transfers` (if present) would be pivotal. In the current schema, event details and resource assignments indirectly manage patient care.
+3.  **Communication Logging:** The `communications_log` table is crucial for maintaining an auditable record of significant communications (e.g., radio, phone calls) related to events, ensuring transparency and accountability.
+4.  **Resource Management:** The `resources` table, with its `status` and `available_units` fields, is key for dispatchers and managers making informed decisions about resource assignment during events.
+5.  **Institutional Hierarchy:** Institutions (`institutions` table) can have parent-child relationships, allowing for structured organization of emergency services (e.g., a regional hospital overseeing smaller clinics or rescue bases).
+6.  **Role-Based Access Control (RBAC):** User actions are governed by their assigned roles (`users.role` or `user_institutions.role`) and permissions, typically enforced by a system like Pundit.
 
 ---
+
 ## **1. 🏢 Registering a New Institution**
 
 ### **Overview**
-Authorized users, such as `Superadmins` or `Admins`, can add institutions to the system, including hospitals, rescue bases, coordination centers, and other emergency facilities. This workflow ensures that institutions are properly registered and linked to the system for resource management and operational coordination.
-
----
+Authorized users, such as `Superadmins` or `Admins` (with appropriate permissions for their scope), can add new institutions to the StateForce system. These institutions can include hospitals, rescue bases (`base_rescues`), medical centers (`medical_centers`), coordination centers, or other emergency-related facilities. This workflow ensures that institutions are properly registered, geolocated, and integrated into the system for resource management and operational coordination.
 
 ### **Detailed Description**
+This flow describes the step-by-step process for registering a new institution. It includes adding essential details (e.g., name, location, sector type, parent institution if applicable), handling data validations, processing the creation in the backend, and providing user feedback.
 
-This flow describes the step-by-step process for registering a new institution, including adding its details (e.g., name, location, sector type, parent institution), handling validations, and processing the creation in the backend. It also covers error scenarios, cancellation options, and system feedback.
+**Actor:** `Superadmin` or `Admin`
+**Preconditions:**
+1.  User is authenticated and possesses the necessary authorization (e.g., `superadmin` role or `admin` role with privileges to manage institutions).
+2.  User has access to the "Institutions Management" section or dashboard.
 
-**Actor:** `Superadmin` or `Admin`  
-**Preconditions:** 
-1. User is authenticated and authorized to manage institutions.
-2. User has access to the `Institutions Dashboard`.
-
-**Postconditions:** 
-1. A new institution is successfully added to the system and appears in the `Institutions Dashboard`.
-2. Audit logs are created to record the action for accountability.
-
----
+**Postconditions:**
+1.  A new institution record is successfully created in the `institutions` table (and potentially `medical_centers` or `base_rescues` if it's a specialized type).
+2.  The new institution is visible in relevant dashboards or lists.
+3.  An entry is created in the `audit_logs` table recording the creation of the institution.
 
 ### **Key Steps in the Workflow**
 
-#### **1. Accessing the Institutions Dashboard**
-The user begins by navigating to the `Institutions Dashboard`. This section provides a list of all active institutions and options for managing them. 
+1.  **Access Institutions Management:** The user navigates to the "Institutions Management" section.
+2.  **Initiate New Institution Creation:** The user clicks an "Add New Institution" (or similar) button.
+3.  **Display Registration Form:** The system presents the "Create Institution" form. Key fields include:
+    *   `name`: Unique name for the institution.
+    *   `callsign`: Optional callsign.
+    *   `sector_type`: (e.g., public, `private`) from `SectorType` enum.
+    *   `description`: Textual description.
+    *   `location_id`: Selected via a map interface or by choosing an existing location from the `locations` table.
+    *   `parent_institution_id`: Optional, for hierarchical relationships (references `institutions.id`).
+    *   *Specific fields if creating a `medical_center` or `base_rescue` (e.g., `level`, `total_beds` for medical centers).*
+4.  **Fill Form Details:** The user enters the required information. Client-side validation provides immediate feedback on format or missing required fields.
+5.  **Submit Form:** The user clicks "Save" or "Create Institution."
+6.  **Client-Side Validation & UI Feedback:** The system performs final client-side checks. A loading indicator may appear, and the submit button might be disabled to prevent multiple submissions.
+7.  **API Call:** The frontend sends a `POST` request to an endpoint like `/api/institutions` with the form data.
+8.  **Backend Processing:**
+    *   **Authentication & Authorization:** Verifies the user's identity and permissions.
+    *   **Server-Side Validation:** Validates data uniqueness (e.g., `institutions.name`), existence of foreign keys (e.g., `location_id`), and adherence to enum values.
+    *   **Database Operations:**
+        *   Creates a new record in the `institutions` table.
+        *   If applicable, creates related records (e.g., in `medical_centers` or `base_rescues`).
+        *   Creates an entry in the `audit_logs` table.
+9.  **Handle Backend Response:**
+    *   **Success (`201 Created`):** The API returns a success response. The UI displays a success message (e.g., toast notification), closes the form, and updates the institutions list/dashboard.
+    *   **Validation Error (`422 Unprocessable Entity`):** The API returns error details. The UI displays specific error messages next to the problematic form fields.
+    *   **Authorization Error (`403 Forbidden`):** If permissions are insufficient.
+    *   **Server Error (`500 Internal Server Error`):** The UI displays a generic error message.
+10. **Cancellation:** The user can click "Cancel" at any point before final submission to discard changes and return to the previous view.
 
-#### **2. Opening the Institution Registration Form**
-The user clicks the "Add New Institution" button, which opens the `Create Institution` form. This intuitive form includes essential fields, such as:
-- **Institution Name**: A unique identifier for the institution.
-- **Sector Type**: Public or private.
-- **Institution Type**: Medical center, rescue base, coordination center, etc.
-- **Location ID**: Selected from a map or list to ensure geographical accuracy.
-- **Parent Institution ID**: Optional, for hierarchical relationships (e.g., sub-centers).
-
-#### **3. Filling Out the Form**
-The user fills out the required fields. The system performs **client-side validation** to check for missing or invalid inputs (e.g., required fields like `Name` are empty).
-
-#### **4. Submitting the Form**
-Once the form is complete, the user clicks "Save". The system validates the data, displays a loading spinner, and disables the "Save" button to prevent duplicate submissions.
-
-#### **5. Backend Processing**
-The form data is sent to the backend via an API call (`POST /api/institutions`). The backend performs the following actions:
-- **Authentication & Authorization**: Ensures the user has the correct permissions.
-- **Data Validation**: Checks for unique institution names and valid location IDs.
-- **Database Operations**: Creates a record in the `institutions` table and logs the action in the `audit_logs` table.
-
-#### **6. Handling Responses**
-- **Success**: The system responds with `201 Created`, displays a success toast notification, and closes the form. The new institution appears in the dashboard.
-- **Validation Errors**: If validation fails (e.g., duplicate name), the system responds with `422 Unprocessable Entity`. The form highlights the errors for correction.
-- **System Errors**: If a server/database issue occurs, the system responds with `500 Internal Server Error` and displays a generic error alert.
-
-#### **7. Cancellation**
-At any point, the user can cancel the process by clicking "Cancel", returning to the dashboard without saving.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Registering a New Institution**
 ```mermaid
 flowchart TD
-    %% Start the Process
-    A[Start: User accesses the Institutions Dashboard] --> B[User clicks 'Add New Institution']
-    B --> C[System displays the 'Create Institution' form]
+    A["Start: User accesses Institutions Management"] --> B["User clicks 'Add New Institution'"];
+    B --> C["System displays 'Create Institution' form"];
 
-    %% Filling Out the Form
-    C --> D[User fills in Institution Details]
-    subgraph FormFields [Form Fields]
-        direction LR
-        D1[Institution Name]
-        D2[Sector Type: Public/Private]
-        D3[Institution Type: Medical Center/Rescue Base/etc.]
-        D4[Location ID: Selected from map/list]
-        D5[Parent Institution ID Optional]
-    end
-    D --> E[User clicks 'Save']
+    C --> D["User fills in Institution Details (name, sector, location, etc.)"];
+    D --> E{"Client-Side Validation"};
+    E -- Invalid --> F["Highlight errors on form"];
+    F --> D;
+    E -- Valid --> G["User clicks 'Save'"];
+    G --> H["Display loading spinner, disable 'Save' button"];
 
-    %% Client-Side Validation
-    E --> F[Client-Side Validation]
-    F -->|Invalid Input| G[Highlight errors on the form, e.g., 'Name is required']
-    G --> D
-    F -->|Valid Input| H[Display loading spinner and disable 'Save' button]
+    H --> I["API Call: POST /api/institutions with form data"];
+    I --> J["Backend: Authenticate & Authorize User"];
+    J --> K{"Backend: Server-Side Validation (unique name, valid location, etc.)"};
+    K -- Invalid --> L["API responds 422 Unprocessable Entity with error details"];
+    L --> M["UI displays specific errors on form"];
+    M --> D;
+    K -- Valid --> N["Backend: Create record in 'institutions' table"];
+    N --> O["Backend: Create related records (e.g., medical_centers) if applicable"];
+    O --> P["Backend: Create record in 'audit_logs' table"];
+    P --> Q["API responds 201 Created"];
+    Q --> R["UI displays 'Success' notification, closes form"];
+    R --> S["New Institution appears in Institutions Dashboard/List"];
+    S --> Z["End"];
 
-    %% Backend Processing
-    H --> I[API Call: POST /api/institutions]
-    I --> J[Backend Processing]
-    subgraph BackendActions [Backend Actions]
-        J1[Authenticate & Authorize User]
-        J2[Validate Data: Check unique name, valid location ID]
-        J3[Create record in 'institutions' table]
-        J4[Create record in 'audit_logs' table]
-    end
+    J -- Unauthorized --> J_AuthFail["API responds 403 Forbidden"];
+    J_AuthFail --> J_AuthMsg["UI displays 'Permission Denied' message"];
+    J_AuthMsg --> C;
 
-    %% Handling Backend Responses
-    J -->|Validation Errors| K[API responds with 422 Unprocessable Entity]
-    K --> L[Display error messages on the form]
-    L --> D
-    J -->|System Errors| M[API responds with 500 Internal Server Error]
-    M --> N[Display generic error alert: 'Unexpected error occurred. Please try again']
-    N --> E
-    J -->|Success| O[API responds with 201 Created]
-    O --> P[Display 'Success' toast notification]
-    P --> Q[Form closes and redirects to dashboard]
-    Q --> R[New Institution appears in Institutions Dashboard]
-    R --> Z[End]
+    P -- DB Error --> P_DBFail["API responds 500 Internal Server Error"];
+    P_DBFail --> P_DBMsg["UI displays 'Unexpected error. Please try again.'"];
+    P_DBMsg --> G;
 
-    %% Cancellation Path
-    C --> Cancel[User clicks 'Cancel']
-    Cancel --> Return[Form closes without saving]
-    Return --> A
+    C --> Cancel["User clicks 'Cancel'"];
+    Cancel --> A;
 ```
-
----
 
 ### **Additional Information for Developers**
 
-#### **Audit Logging**
-Every action (e.g., creating a new institution) is logged in the `audit_logs` table. This ensures accountability and traceability for all changes made by administrators.
-
-#### **Validation Rules**
-- **Name**: Must be unique across all institutions.
-- **Location ID**: Must correspond to a valid entry in the `locations` table.
-- **Sector Type**: Restricted to predefined options (`Public`, `Private`).
-
-#### **Error Handling**
-- **Client-Side Validation**: Prevents submission of incomplete forms.
-- **Server-Side Validation**: Ensures database integrity.
-- **Generic System Errors**: Provides fallback messaging to guide the user.
-
-#### **Future Enhancements**
-- **Bulk Upload**: Allow admins to upload CSV files to register multiple institutions at once.
-- **Geolocation Integration**: Improve location accuracy by integrating maps with geocoding.
-
----
-
-### **Key Takeaways**
-- **User-Friendly Interface**: Simplified form design ensures a seamless experience.
-- **Robust Validation**: Protects data integrity and prevents errors.
-- **Accountability**: Audit logging provides traceability for all administrative actions.
-
-This workflow ensures that institutions are registered efficiently and accurately, forming the backbone of the StateForce platform's emergency resource management system.
+*   **Transaction Management:** Backend operations involving multiple table inserts (e.g., `institutions` and `medical_centers`) should be wrapped in a database transaction to ensure atomicity.
+*   **Location Handling:** Consider allowing creation of a new `locations` record directly from the institution form if an existing one isn't suitable, or a robust search/selection mechanism for existing locations.
+*   **Specialized Institution Types:** If creating a `medical_center` or `base_rescue`, the API endpoint might be more specific (e.g., `/api/medical-centers`) or the main `/api/institutions` endpoint might accept a `type` parameter to handle the creation of specialized records.
 
 ---
 
 ## **2. 🚨 Creating a New Event**
 
 ### **Overview**
-Event creation is a critical workflow in the **StateForce** system, allowing dispatchers or managers to log emergency reports (e.g., phone calls, radio communications) into the platform. This process ensures that emergencies are accurately recorded, prioritized, and tracked in real-time, forming the foundation for resource allocation and response coordination.
-
----
+Event creation is a fundamental workflow, typically performed by `Dispatchers` or `Managers` at a coordination center. It involves logging an incoming emergency report (e.g., from a phone call, radio transmission) into the StateForce system. This ensures emergencies are accurately recorded, geolocated, prioritized, and tracked for effective resource allocation and response coordination.
 
 ### **Detailed Description**
-
-This flow illustrates the process for creating a new event, from receiving the external report to logging it in the system. It covers the steps involved, validations, backend processing, and error handling. The goal is to ensure that emergencies are logged efficiently with all necessary details.
+This flow details the process of creating a new event, from receiving an external report to successfully logging it in the system. It covers data entry, validation, backend processing, and user feedback.
 
 **Actor:** `Dispatcher` or `Manager`
+**Preconditions:**
+1.  User is authenticated and authorized to create events.
+2.  An external report of an incident has been received.
 
-**Preconditions:**  
-1. User is authenticated and authorized to create events.  
-2. The dispatcher has received an incoming emergency report.  
+**Postconditions:**
+1.  A new event record is created in the `events` table.
+2.  The new event is visible on the "Event Dashboard" or relevant operational views.
+3.  An entry is created in `audit_logs`.
+4.  Optionally, an initial entry might be made in `communications_log` if the report itself is considered a significant communication.
 
-**Postconditions:**  
-1. A new event is successfully created and visible in the `Event Dashboard`.  
-2. Audit logs and communication logs are recorded for traceability.
+### **Key Steps in the Workflow**
 
----
+1.  **Receive External Report:** Dispatcher receives information about an incident.
+2.  **Access Event Creation Interface:** Dispatcher navigates to the "Event Dashboard" and clicks "Create New Event."
+3.  **Display Event Form:** The system presents the "Create Event" form. Key fields include:
+    *   `event_type`: (e.g., `medical_emergency`, `fire_incident`) from `EventCategory` enum.
+    *   `location_id`: Selected via map or address input (linked to `locations` table).
+    *   `reported_time`: Defaults to `now()`, can be adjusted.
+    *   `description`: Detailed text about the incident.
+    *   `priority_level`: (e.g., `critical`, `high`) from `PriorityLevel` enum.
+    *   `triage_status`: Initial assessment (e.g., `unknown`, `red`) from `TriageStatus` enum.
+    *   `people_affected`: Estimated number.
+    *   `reported_by_text`: Free-text field for who reported the event.
+4.  **Fill Event Form:** Dispatcher enters incident details. Client-side validation provides immediate feedback.
+5.  **Submit Event:** Dispatcher clicks "Create Event" or "Save."
+6.  **Client-Side Validation & UI Feedback:** Final client-side checks. Loading indicator may appear.
+7.  **API Call:** Frontend sends `POST /api/events` with form data.
+8.  **Backend Processing:**
+    *   Authentication & Authorization.
+    *   Server-Side Validation (e.g., valid `location_id`, enum values).
+    *   Database Operations:
+        *   Creates a new record in the `events` table.
+        *   Creates an entry in `audit_logs`.
+        *   (Optional) Creates an entry in `communications_log`.
+9.  **Handle Backend Response:**
+    *   **Success (`201 Created`):** API returns success. UI shows success message, may redirect to the new event's detail page or update the event dashboard.
+    *   **Validation Error (`422 Unprocessable Entity`):** UI displays specific errors.
+    *   **Server Error (`500 Internal Server Error`):** UI displays generic error.
+10. **Cancellation:** User can cancel before final submission.
 
-### **Detailed Workflow**
-
-#### **1. Receiving the Emergency Report**
-The dispatcher receives an external report, such as a phone call or radio communication, regarding an emergency incident. They log into the system and navigate to the `Event Dashboard`.
-
-#### **2. Initiating Event Creation**
-The dispatcher clicks the "Create New Event" button, which opens the `Create Event` form. This form is designed to capture all essential details of the emergency.
-
-#### **3. Filling Out the Event Form**
-The form includes the following fields:  
-- **Incident Type**: Selects from predefined categories (e.g., Traffic Accident, Fire, Medical Emergency).  
-- **Location**: Specifies the location of the incident using a map or text input.  
-- **Priority**: Sets the urgency level (e.g., Low, Medium, High).  
-- **Reported By**: Indicates the source of the report (e.g., Civilian, Police Officer).  
-- **Description**: Provides additional details about the incident.  
-
-#### **4. Submitting the Event**
-Once the form is complete, the dispatcher clicks "Create Event". The system performs **client-side validation** to ensure all required fields are filled and correct.
-
-#### **5. Backend Processing**
-The validated data is sent to the backend via an API call (`POST /api/events`). The backend performs the following actions:  
-- **Authentication & Authorization**: Ensures the user has permissions to create the event.  
-- **Data Validation**: Checks for valid inputs and consistency (e.g., location exists).  
-- **Database Operations**: Creates a new record in the `events` table.  
-- **Log Updates**: Records the action in both the `communications_log` and `audit_logs` tables for traceability.
-
-#### **6. Handling Responses**
-- **Success**: The backend responds with `201 Created`. The system redirects to the `Event Details` page and displays a success notification.  
-- **Validation Errors**: If validation fails (e.g., empty required fields), the system responds with `422 Unprocessable Entity`. The form highlights the errors for user correction.  
-- **System Errors**: If a server/database issue occurs, the system responds with `500 Internal Server Error` and displays a generic error alert.
-
-#### **7. Cancellation**
-At any point, the dispatcher can cancel the process, returning to the dashboard without saving.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Creating a New Event**
 ```mermaid
 flowchart TD
-    %% Start the Process
-    A[Start: Dispatcher receives emergency report] --> B[Dispatcher navigates to Event Dashboard]
-    B --> C[Click 'Create New Event']
-    C --> D[System displays 'Create Event' form]
+    A["Start: Dispatcher receives emergency report"] --> B["Dispatcher navigates to Event Dashboard"];
+    B --> C["User clicks 'Create New Event'"];
+    C --> D["System displays 'Create Event' form"];
 
-    %% Filling Out the Form
-    D --> E[Dispatcher fills in event details]
-    subgraph EventFields [Event Details]
-        direction LR
-        E1[Incident Type: Select from predefined categories]
-        E2[Location: Specify using map or text input]
-        E3[Priority: Set urgency level]
-        E4[Reported By: Source of the report]
-        E5[Description: Additional details about the incident]
-    end
-    E --> F[Click 'Create Event']
+    D --> E["Dispatcher fills in event details (type, location, priority, description, etc.)"];
+    E --> F{"Client-Side Validation"};
+    F -- Invalid --> G["Highlight errors on form"];
+    G --> E;
+    F -- Valid --> H["User clicks 'Create Event'"];
+    H --> I["Display loading spinner, disable 'Create Event' button"];
 
-    %% Client-Side Validation
-    F --> G[Client-Side Validation]
-    G -->|Invalid Input| H[Form highlights errors, e.g., 'Location is required']
-    H --> E
-    G -->|Valid Input| I[Display loading spinner and disable 'Create Event' button]
+    I --> J["API Call: POST /api/events with form data"];
+    J --> K["Backend: Authenticate & Authorize User"];
+    K --> L{"Backend: Server-Side Validation (valid location, enums, etc.)"};
+    L -- Invalid --> M["API responds 422 Unprocessable Entity with error details"];
+    M --> N["UI displays specific errors on form"];
+    N --> E;
+    L -- Valid --> O["Backend: Create record in 'events' table"];
+    O --> P["Backend: Create record in 'audit_logs' table"];
+    P --> Q["Backend: (Optional) Create record in 'communications_log' table"];
+    Q --> R["API responds 201 Created"];
+    R --> S["UI displays 'Success' notification, redirects to Event Details or updates dashboard"];
+    S --> T["New Event is visible"];
+    T --> Z["End"];
 
-    %% Backend Processing
-    I --> J[API Call: POST /api/events]
-    J --> K[Backend Processing]
-    subgraph BackendActions [Backend Actions]
-        K1[Authenticate & Authorize User]
-        K2[Validate Data: Check inputs and consistency]
-        K3[Create record in events table]
-        K4[Log action in communications_log and audit_logs]
-    end
+    K -- Unauthorized --> K_AuthFail["API responds 403 Forbidden"];
+    K_AuthFail --> K_AuthMsg["UI displays 'Permission Denied' message"];
+    K_AuthMsg --> D;
 
-    %% Handling Backend Responses
-    K -->|Validation Errors| L[API responds with 422 Unprocessable Entity]
-    L --> M[Display error messages on form]
-    M --> E
-    K -->|System Errors| N[API responds with 500 Internal Server Error]
-    N --> O[Display generic error alert: 'Unexpected error occurred']
-    O --> F
-    K -->|Success| P[API responds with 201 Created]
-    P --> Q[Redirect to Event Details page]
-    Q --> R[Event is visible in Event Dashboard]
-    R --> Z[End]
+    Q -- DB Error --> Q_DBFail["API responds 500 Internal Server Error"];
+    Q_DBFail --> Q_DBMsg["UI displays 'Unexpected error. Please try again.'"];
+    Q_DBMsg --> H;
 
-    %% Cancellation Path
-    D --> Cancel[Dispatcher clicks 'Cancel']
-    Cancel --> Return[Form closes without saving]
-    Return --> B
+    D --> Cancel["User clicks 'Cancel'"];
+    Cancel --> B;
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Validation Rules**
-- **Incident Type**: Must be selected from predefined categories.  
-- **Location**: Must correspond to a valid entry in the `locations` table.  
-- **Priority**: Restricted to predefined levels (`Low`, `Medium`, `High`).  
-
-#### **Audit Logging**
-Every action is logged in the `audit_logs` table for accountability. Communication details may also be logged in the `communications_log` table, depending on the event's context.
-
-#### **Error Handling**
-- **Client-Side Validation**: Prevents submission of incomplete or invalid forms.  
-- **Server-Side Validation**: Ensures database integrity and consistency.  
-- **Fallback Messaging**: Guides users in case of unexpected errors.
-
-#### **Future Enhancements**
-- **Auto-Fill Location**: Integrate with geolocation services to auto-detect incident locations.  
-- **Bulk Event Creation**: Allow dispatchers to batch-create events for large-scale emergencies.  
-- **Priority Analytics**: Provide insights into priority trends for better resource allocation.
-
----
-
-### **Key Takeaways**
-- **Streamlined Workflow**: The `Create Event` process is intuitive and efficient, ensuring that emergencies are logged accurately.  
-- **Robust Validation**: Protects against errors and ensures data quality.  
-- **Accountability**: Audit logs and communication logs provide a full trace of actions taken.
-
-This workflow is essential for ensuring that emergency incidents are logged promptly and correctly, forming the foundation for resource allocation and response coordination.
-
----
-
-### **3. 🚒 Managing an Active Event**
+## **3. 🚒  Managing an Active Event**
 
 ### **Overview**
-Managing an active event is a critical workflow within **StateForce**, enabling dispatchers or managers to coordinate emergency responses effectively. This process includes assigning institutions and resources to the event, as well as updating the event's status to reflect its progression. These actions are central to the role of the **Central Coordination Center (CRUM)** in orchestrating emergency management.
-
----
+Once an event is created, `Dispatchers` or `Managers` actively manage it. This involves assigning relevant institutions (e.g., hospitals for patient transport, fire stations for response), allocating resources (personnel, vehicles, equipment), and updating the event's status as it progresses (e.g., from `pending` to `en_route`, `on_scene`, `resolved`, `closed`).
 
 ### **Detailed Description**
-
-This workflow details the primary actions a dispatcher can take when managing an active or pending event. It covers assigning institutions (e.g., hospitals, rescue bases), allocating resources (e.g., ambulances, medical supplies), and updating the event's status. The workflow ensures all actions are logged for accountability and traceability.
+This workflow outlines the primary actions taken on an active event's detail page: assigning institutions, assigning resources, and updating event status.
 
 **Actor:** `Dispatcher` or `Manager`
+**Preconditions:**
+1.  An event exists in the system (e.g., `status: 'pending'` or `status: 'active'`).
+2.  User is authenticated and authorized to manage events.
+3.  Available institutions and resources exist in the system.
 
-**Preconditions:**  
-1. An event exists with `status: 'pending'` or `'active'`.  
-2. User is authenticated and authorized to manage events.  
-
-**Postconditions:**  
-1. Institutions and resources are successfully assigned to the event.  
-2. The event's status is updated as needed.  
-3. Audit logs are created for all actions.
-
----
+**Postconditions:**
+1.  Selected institutions are linked to the event via `event_institutions`.
+2.  Selected resources are assigned to the event via `event_resources`, and their `available_units` and `status` in the `resources` table are updated.
+3.  The event's `status` in the `events` table is updated.
+4.  All actions are recorded in `audit_logs`.
 
 ### **Key Workflow Actions**
 
-#### **1. Assign Institutions**
-Dispatchers can assign institutions such as hospitals or rescue bases to an event. This ensures the necessary facilities are aware of the emergency and can prepare to respond.
+#### **A. Assigning Institutions to an Event**
+1.  **Access Event Details:** User is viewing the detail page of an active event.
+2.  **Initiate Institution Assignment:** User clicks "Assign Institution."
+3.  **Select Institutions:** UI presents a list/search/map to select one or more relevant institutions (from `institutions` table).
+4.  **Confirm Assignment:** User confirms selections.
+5.  **API Call:** `POST /api/events/{event_id}/institutions` with selected institution IDs.
+6.  **Backend Processing:**
+    *   Validate event and institution IDs.
+    *   Create records in `event_institutions`.
+    *   Log in `audit_logs`.
+7.  **UI Feedback:** Success message; assigned institutions list updates on event page.
 
-##### **Steps:**
-1. **Initiate Assignment**: The dispatcher clicks "Assign Institution" on the Event Detail page.
-2. **Select Institutions**: The system displays a list of available institutions, filtered by proximity or specialty. The dispatcher selects one or more institutions.
-3. **Confirm Assignment**: The dispatcher clicks "Confirm Assignment" to finalize the selection.
-4. **Backend Processing**: The system creates records in the `event_institutions` table and logs the action in `audit_logs`.
-5. **Feedback**: The UI updates to show the assigned institutions, and the dispatcher receives a success notification.
+#### **B. Assigning Resources to an Event**
+1.  **Access Event Details:** User is viewing the event detail page.
+2.  **Initiate Resource Assignment:** User clicks "Assign Resource."
+3.  **Select Resources:** UI presents a list/search of available resources (from `resources` table), allowing selection and quantity specification.
+4.  **Confirm Assignment:** User confirms.
+5.  **API Call:** `POST /api/events/{event_id}/resources` with selected resource IDs and quantities.
+6.  **Backend Processing:**
+    *   Validate event, resource IDs, and available quantity.
+    *   Create records in `event_resources`.
+    *   Update `resources.available_units` and `resources.status` (e.g., to `assigned`).
+    *   Log in `audit_logs`.
+7.  **UI Feedback:** Success message; assigned resources list updates; resource availability reflects changes.
 
-##### **Error Handling:**
-- **Validation Errors**: If the institution is invalid or unavailable, the system displays an error alert.
-- **System Errors**: If the assignment fails due to backend issues, a generic error message is displayed.
+#### **C. Updating Event Status**
+1.  **Access Event Details:** User is viewing the event detail page.
+2.  **Initiate Status Update:** User clicks "Update Status" or selects a new status from a dropdown.
+3.  **Select New Status:** User chooses a new status from the `EventStatus` enum (e.g., `en_route`, `resolved`).
+4.  **Confirm Update:** User confirms.
+5.  **API Call:** `PUT /api/events/{event_id}` or `PATCH /api/events/{event_id}/status` with the new status.
+6.  **Backend Processing:**
+    *   Validate event ID and new status.
+    *   Update `events.status` (and `events.ended_at` if status is `resolved` or `closed`).
+    *   Log in `audit_logs`.
+7.  **UI Feedback:** Success message; event status display updates.
 
----
-
-#### **2. Assign Resources**
-Resources such as ambulances, medical equipment, or personnel can be allocated to the event to ensure an effective response.
-
-##### **Steps:**
-1. **Initiate Resource Assignment**: The dispatcher clicks "Assign Resource" on the Event Detail page.
-2. **Select Resources**: The system displays a list of available resources, filterable by type and owning institution. The dispatcher selects the required resource(s) and specifies quantities.
-3. **Confirm Assignment**: The dispatcher clicks "Confirm Assignment" to finalize the selection.
-4. **Backend Processing**: The system creates records in the `event_resources` table, updates the `resources` table (e.g., reduces available units), and logs the action in `audit_logs`.
-5. **Feedback**: The UI updates to show the assigned resources, and the dispatcher receives a success notification.
-
-##### **Error Handling:**
-- **Validation Errors**: If the resource is invalid or unavailable, the system displays an error alert.
-- **System Errors**: If the assignment fails due to backend issues, a generic error message is displayed.
-
----
-
-#### **3. Update Event Status**
-The event's status can be updated to reflect changes in its progression, such as transitioning from "Active" to "Resolved" or "Closed".
-
-##### **Steps:**
-1. **Initiate Status Update**: The dispatcher clicks "Update Status" on the Event Detail page.
-2. **Select Status**: The system displays a dropdown with valid status options (`Active`, `Resolved`, `Closed`). The dispatcher selects the desired status.
-3. **Confirm Update**: The dispatcher clicks "Save" to finalize the update.
-4. **Backend Processing**: The system updates the `status` field in the `events` table and logs the action in `audit_logs`.
-5. **Feedback**: The UI updates to show the new status badge, and the dispatcher receives a success notification.
-
-##### **Error Handling:**
-- **Validation Errors**: If the status is invalid, the system displays an error alert.
-- **System Errors**: If the update fails due to backend issues, a generic error message is displayed.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Managing an Active Event**
 ```mermaid
 flowchart TD
-    %% Start the Process
-    A[Start: Dispatcher is on the Event Detail page] --> B[Decide Action]
+    A["Start: User on Event Detail page (Event ID: {id})"] --> B{"Choose Action"};
 
-    %% Assign Institutions
-    B --> B1[Assign Institutions]
-    B1 --> C1[Click 'Assign Institution']
-    C1 --> D1[System displays list of available institutions]
-    D1 --> E1[Select institutions 'e.g., City General Hospital, Rescue Unit 5']
-    E1 --> F1[Click 'Confirm Assignment']
-    F1 --> G1[API Call: POST /api/events/'id'/institutions]
-    G1 --> H1[Backend Processing]
-    subgraph BackendInstitutions [Institution Backend Actions]
-        H1a[Create records in event_institutions table]
-        H1b[Log action in audit_logs]
-        H1c[Send notifications to institutions future enhancement]
-    end
-    H1 --> I1[API responds 200 OK]
-    I1 --> J1[UI updates to show assigned institutions]
-    J1 --> B
+    B -- "Assign Institutions" --> B1_Init["User clicks 'Assign Institution'"];
+    B1_Init --> B1_Select["UI: Select Institutions (from 'institutions' table)"];
+    B1_Select --> B1_Confirm["User confirms selection"];
+    B1_Confirm --> B1_APICall["API: POST /api/events/{id}/institutions"];
+    B1_APICall --> B1_Backend{"Backend: Validate, Create 'event_institutions', Log 'audit_logs'"};
+    B1_Backend -- Success --> B1_UIUpdate["UI: Success, Update assigned institutions list"];
+    B1_UIUpdate --> B;
+    B1_Backend -- Error --> B1_Error["UI: Display error message"];
+    B1_Error --> B1_Select;
 
-    %% Assign Resources
-    B --> B2[Assign Resources]
-    B2 --> C2[Click 'Assign Resource']
-    C2 --> D2[System displays list of available resources]
-    D2 --> E2[Select resources 'e.g., Ambulance A-08, specify quantity 1']
-    E2 --> F2[Click 'Confirm Assignment']
-    F2 --> G2[API Call: POST /api/events/'id'/resources]
-    G2 --> H2[Backend Processing]
-    subgraph BackendResources [Resource Backend Actions]
-        H2a[Create records in event_resources table]
-        H2b[Update resources table 'reduce available units, set status to assigned']
-        H2c[Log action in audit_logs]
-    end
-    H2 --> I2[API responds 200 OK]
-    I2 --> J2[UI updates to show assigned resources]
-    J2 --> B
+    B -- "Assign Resources" --> B2_Init["User clicks 'Assign Resource'"];
+    B2_Init --> B2_Select["UI: Select Resources & Quantity (from 'resources' table)"];
+    B2_Select --> B2_Confirm["User confirms selection"];
+    B2_Confirm --> B2_APICall["API: POST /api/events/{id}/resources"];
+    B2_APICall --> B2_Backend{"Backend: Validate, Create 'event_resources', Update 'resources' (status, available_units), Log 'audit_logs'"};
+    B2_Backend -- Success --> B2_UIUpdate["UI: Success, Update assigned resources list, Update resource availability"];
+    B2_UIUpdate --> B;
+    B2_Backend -- Error --> B2_Error["UI: Display error message (e.g., resource unavailable)"];
+    B2_Error --> B2_Select;
 
-    %% Update Event Status
-    B --> B3[Update Event Status]
-    B3 --> C3[Click 'Update Status']
-    C3 --> D3[System displays dropdown with valid status options]
-    D3 --> E3[Select status 'e.g., Resolved']
-    E3 --> F3[Click 'Save']
-    F3 --> G3[API Call: PUT /api/events/'id'/status]
-    G3 --> H3[Backend Processing]
-    subgraph BackendStatus [Status Backend Actions]
-        H3a[Update status field in events table]
-        H3b[Log action in audit_logs]
-    end
-    H3 --> I3[API responds 200 OK]
-    I3 --> J3[UI updates to show new status badge]
-    J3 --> Z[End]
+    B -- "Update Event Status" --> B3_Init["User clicks 'Update Status' or selects new status"];
+    B3_Init --> B3_Select["UI: Select new EventStatus (e.g., 'resolved')"];
+    B3_Select --> B3_Confirm["User confirms selection"];
+    B3_Confirm --> B3_APICall["API: PUT /api/events/{id} with new status"];
+    B3_APICall --> B3_Backend{"Backend: Validate, Update 'events.status' (and 'ended_at'), Log 'audit_logs'"};
+    B3_Backend -- Success --> B3_UIUpdate["UI: Success, Update event status display"];
+    B3_UIUpdate --> B;
+    B3_Backend -- Error --> B3_Error["UI: Display error message"];
+    B3_Error --> B3_Select;
 
-    %% Error Handling
-    G1 --> G1_Error[Error: Failed to assign institutions]
-    G1_Error --> B
-    G2 --> G2_Error[Error: Failed to assign resources]
-    G2_Error --> B
-    G3 --> G3_Error[Error: Failed to update status]
-    G3_Error --> B
+    B -- "View Event Details Only" --> Z["End / Continue Monitoring"];
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Audit Logging**
-All actions (assigning institutions, assigning resources, updating status) are logged in the `audit_logs` table to provide accountability and traceability.
-
-#### **Validation Rules**
-- **Institution Availability**: Institutions must be active and not already fully assigned to other events.
-- **Resource Availability**: Resources must have remaining units available and not be marked as "inactive."
-- **Status Options**: Status transitions must follow predefined rules (e.g., `Active` → `Resolved` → `Closed`).
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of invalid or incomplete actions.
-- **Backend Validation**: Ensures consistency and adherence to database rules.
-- **Fallback Messaging**: Provides clear guidance in case of errors.
-
-#### **Future Enhancements**
-- **Notifications**: Automatically notify assigned institutions and resource owners about their roles in the event.
-- **Resource Analytics**: Enable tracking of resource utilization trends for better planning.
-- **Priority-Based Sorting**: Display institutions and resources sorted by relevance to the event's priority.
-
----
-
-### **Key Takeaways**
-- **Efficient Coordination**: The workflow ensures seamless management of institutions and resources for emergency events.
-- **Robust Validation**: Protects against errors and ensures data integrity.
-- **Accountability**: Audit logging provides traceability for every action taken.
-
-This workflow enables dispatchers to coordinate emergency responses effectively, ensuring resources are allocated efficiently and events progress smoothly.
-
----
-
-### **4. 📧 Inviting and Onboarding a New User**
+## **4. 📧 Inviting and Onboarding a New User**
 
 ### **Overview**
-This workflow explains the process by which an admin invites a new user to join the **StateForce** platform and how the invited user completes their onboarding by accepting the invitation and creating their account. It ensures secure user registration while maintaining role-based access control and accountability.
-
----
+This workflow details how an `Admin` (or `Superadmin`) invites a new user to join StateForce and how the invited user completes their onboarding. This process uses the `invites` table to manage invitations and ensures users are correctly associated with an institution and role upon registration.
 
 ### **Detailed Description**
 
-The invitation and onboarding workflow consists of two parts:
-1. **Admin's Flow**: The admin sends an invitation to a new user via email, specifying their role and primary institution.
-2. **New User's Flow**: The invited user accepts the invitation, registers on the platform, and is linked to their assigned institution and role.
+**Part 1: Admin Sends Invitation**
+1.  **Access User Management:** Admin navigates to the user management section.
+2.  **Initiate Invitation:** Admin clicks "Invite New User."
+3.  **Fill Invitation Form:** Admin provides:
+    *   `email`: Email address of the invitee.
+    *   `institution_id`: The primary institution the user will belong to.
+    *   `role`: The role the user will have within that institution (from `Role` enum, e.g., `standard`, `manager`).
+4.  **Send Invite:** Admin submits the form.
+5.  **API Call:** `POST /api/invites` with invitation details.
+6.  **Backend Processing:**
+    *   Validate data (e.g., email format, valid `institution_id`, valid `role`).
+    *   Generate a unique, expiring `token`.
+    *   Create a record in the `invites` table (status `sent`, `token`, `expires_at`, `inviter_id`, `institution_id`, `role`).
+    *   Send an email to the invitee with a registration link containing the token.
+    *   Log in `audit_logs`.
+7.  **UI Feedback:** Admin sees a success message.
 
-**Actors:**  
-- `Admin`: Responsible for initiating the user invitation process.  
-- `New User`: Completes registration and onboarding after receiving the invitation.
+**Part 2: New User Accepts Invitation & Registers**
+1.  **Receive Email:** Invitee receives the invitation email.
+2.  **Click Registration Link:** Invitee clicks the link, which navigates to a registration page on StateForce, passing the `token`.
+3.  **Display Registration Form:** The registration form may pre-fill the email. User needs to provide:
+    *   `first_name`
+    *   `last_name`
+    *   `password` (and confirmation)
+4.  **Submit Registration:** User submits the form.
+5.  **API Call:** `POST /api/users/register` (or similar) with registration details and the `token`.
+6.  **Backend Processing:**
+    *   Validate the `token` from the `invites` table (exists, not expired, status `sent`).
+    *   Validate user input (password strength, etc.).
+    *   Create a new record in the `users` table (set `confirmed` to `true`).
+    *   Create a record in `user_institutions` linking the new user to the `institution_id` and `role` from the `invites` record.
+    *   Update the `invites` record (status `accepted`, `used_at`).
+    *   Log in `audit_logs`.
+7.  **UI Feedback:** User sees a success message, is logged in, and redirected to their dashboard. If token is invalid/expired, an error message is shown.
 
-**Preconditions:**  
-- Admin is logged into the platform and authorized to invite users.  
-- New user receives the invitation email successfully.
-
-**Postconditions:**  
-- The new user is registered on the platform with the specified role and institution.  
-- All actions are logged for traceability.
-
----
-
-### **Key Workflow Actions**
-
-#### **1. Admin's Flow: Sending the Invitation**
-The admin invites a new user by providing their email, role, and primary institution through the platform's `User Management` dashboard.
-
-##### **Steps:**
-1. **Access User Management**: Admin navigates to the `User Management` dashboard.
-2. **Open Invite Form**: Admin clicks "Invite User" to open the `Invite User` form.
-3. **Fill Form Details**: Admin enters the user's email, selects their role (e.g., `Standard`, `Manager`, `Admin`), and assigns their primary institution.
-4. **Send Invitation**: Admin clicks "Send Invite." The system performs client-side validation and sends the data to the backend.
-5. **Backend Processing**: The backend validates the data, generates a unique token, creates a record in the `invites` table, and sends an invitation email containing the token link.
-6. **Feedback**: 
-   - **Success**: The system displays a confirmation message ("Invite Sent") and resets the form.
-   - **Error**: If the invitation fails, an error message is displayed, and the admin can retry or correct the form.
-
----
-
-#### **2. New User's Flow: Accepting the Invitation**
-The invited user completes the onboarding process by clicking the invitation link and registering their account.
-
-##### **Steps:**
-1. **Receive Invitation Email**: The user receives an email containing the invitation link.
-2. **Open Registration Page**: By clicking the link, the user is redirected to the platform's registration page, where the token is captured.
-3. **Fill Registration Form**: The system pre-fills the user's email field. The user enters their first name, last name, and password.
-4. **Submit Registration**: User clicks "Create Account," and the frontend sends the form data and token to the backend.
-5. **Backend Processing**: 
-   - Verify the token's validity (ensure it hasn't expired or been used).
-   - Validate user inputs (e.g., password strength).
-   - Create a new user record in the `users` table and confirm their account.
-   - Link the user to their assigned institution and role in the `user_institutions` table.
-   - Update the `invites` table to mark the invitation as completed.
-6. **Feedback**:
-   - **Success**: The system logs the user in and redirects them to their dashboard.
-   - **Error**: If the token is invalid or expired, the system displays an error message.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Inviting and Onboarding User**
 ```mermaid
 flowchart TD
-    %% Admin's Flow: Sending the Invitation
-    A[Start: Admin is on User Management dashboard] --> B[Click 'Invite User']
-    B --> C[System displays 'Invite User' form]
-    C --> D[Admin fills in details: email, role, and primary institution]
-    D --> E[Click 'Send Invite']
-    E --> F[API Call: POST /api/invites]
-    F --> G[Backend Processing]
-    subgraph BackendActions [Backend Actions]
-        G1[Validate data]
-        G2[Generate unique token with expiration]
-        G3[Create record in invites table]
-        G4[Send invitation email with token link]
+    subgraph Admin_Flow [Admin Sends Invitation]
+        direction LR
+        A1["Start: Admin in User Management"] --> A2["Clicks 'Invite New User'"];
+        A2 --> A3["Fills form (email, institution_id, role)"];
+        A3 --> A4["Clicks 'Send Invite'"];
+        A4 --> A5["API: POST /api/invites"];
+        A5 --> A6{"Backend: Validate, Gen Token, Create 'invites' record, Send Email, Log 'audit_logs'"};
+        A6 -- Success --> A7["UI: Success message"];
+        A6 -- Error --> A8["UI: Error message"];
     end
-    G -->|Success| H[UI shows 'Invite Sent' confirmation]
-    H --> A
-    G -->|Error| I[UI displays alert: Failed to send invite]
-    I --> D
 
-    %% New User's Flow: Accepting the Invitation
-    J[User receives invitation email] --> K[Click invitation link]
-    K --> L[Redirect to registration page. Token is captured]
-    L --> M[System displays pre-filled registration form]
-    subgraph RegistrationForm [Registration Form]
-        M1[Read-only email field]
-        M2[User enters First Name, Last Name, and Password]
+    subgraph User_Flow [New User Accepts & Registers]
+        direction LR
+        U1["Invitee receives email with token link"] --> U2["Clicks link, navigates to registration page with token"];
+        U2 --> U3["Fills registration form (name, password)"];
+        U3 --> U4["Clicks 'Create Account'"];
+        U4 --> U5["API: POST /api/users/register with form data & token"];
+        U5 --> U6{"Backend: Validate token, Validate input, Create 'users' record, Create 'user_institutions' record, Update 'invites' record, Log 'audit_logs'"};
+        U6 -- Success --> U7["UI: Success, User logged in, Redirect to dashboard"];
+        U6 -- Invalid Token/Error --> U8["UI: Error message (e.g., token expired)"];
     end
-    M --> N[Click 'Create Account']
-    N --> O[API Call: POST /api/users/register-from-invite]
-    O --> P[Backend Processing]
-    subgraph UserBackendActions [Backend Actions]
-        P1[Verify token validity]
-        P2[Validate user input 'e.g., password strength']
-        P3[Create user record in users table]
-        P4[Link user to institution and role in user_institutions table]
-        P5[Update invites table: status set to done]
-        P6[Log user in]
-    end
-    P -->|Success| Q[UI redirects user to dashboard]
-    Q --> Z[End]
-    P -->|Error: Invalid or Expired Token| R[UI displays error: Invitation is invalid or expired]
-    R --> Z
+
+    A7 --> U1;
+    A8 --> A3;
+    U8 --> U2;
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Validation Rules**
-- **Email**: Must be unique and properly formatted.
-- **Role**: Restricted to predefined enums (`Standard`, `Manager`, `Admin`).
-- **Institution**: Must be active and valid in the `institutions` table.
-- **Token**: Expiration and usage are verified during backend processing.
-
-#### **Audit Logging**
-All actions are logged for accountability:
-- Invitation creation is logged in the `audit_logs` table.
-- User registration is recorded with timestamps for traceability.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of incomplete forms or improper data.
-- **Backend Validation**: Ensures token validity and consistency in database operations.
-- **Fallback Messaging**: Provides clear instructions in case of errors.
-
-#### **Future Enhancements**
-- **Bulk Invitations**: Allow admins to invite multiple users at once via CSV upload.
-- **Token Resend Option**: Enable admins to resend invitations for expired or unused tokens.
-- **Invitation Analytics**: Track invitation acceptance rates and statuses.
-
----
-
-### **Key Takeaways**
-- **Streamlined Process**: The invitation and onboarding workflow ensures seamless user registration with role-based access control.
-- **Robust Validation**: Protects against errors and ensures data integrity.
-- **Accountability**: Audit logs provide traceability for all administrative actions.
-
-This workflow is essential for onboarding new users efficiently and securely, supporting the scalability and operational needs of the **StateForce** platform.
-
----
-
-### **5. 👤 Managing User Roles and Permissions**
+## **5. 👤 Managing User Roles and Permissions**
 
 ### **Overview**
-Managing user roles and permissions is a core feature of the **StateForce** platform that enables administrators to control access to resources and functionalities within specific institutions. This ensures that users have the appropriate level of access and responsibilities based on their role within the organization.
-
----
+`Admins` or `Superadmins` manage user access by assigning or modifying roles within specific institutions. This workflow focuses on changing an existing user's role for a particular institution they are already associated with.
 
 ### **Detailed Description**
+This flow describes how an administrator updates a user's role within one of their associated institutions.
 
-This workflow describes how an administrator can update a user's role within an institution. It covers the steps from accessing the user's profile to confirming the role change, handling errors, and ensuring accountability through audit logs.
+**Actor:** `Admin` or `Superadmin`
+**Preconditions:**
+1.  User is authenticated and authorized to manage user roles.
+2.  The target user exists and is associated with the institution in question (record in `user_institutions`).
 
-**Actors:**  
-- `Admin`: Responsible for managing user roles within institutions.  
-- `Superadmin`: Has broader permissions across multiple institutions.
+**Postconditions:**
+1.  The user's `role` in the specified `user_institutions` record is updated.
+2.  An entry is created in `audit_logs`.
 
-**Preconditions:**  
-1. The user to be managed exists in the system.  
-2. Admin is authenticated and has permissions over the target institution.  
+### **Key Steps in the Workflow**
 
-**Postconditions:**  
-1. The user's role is successfully updated within the specified institution.  
-2. Audit logs record the role change for accountability.
+1.  **Access User Profile:** Admin navigates to the target user's profile page, which lists their institutional associations and roles.
+2.  **Select Institution for Role Change:** Admin identifies the specific `user_institutions` entry to modify.
+3.  **Initiate Role Edit:** Admin clicks an "Edit Role" button for that specific institutional assignment.
+4.  **Choose New Role:** A dropdown or selection list appears with available roles from the `Role` enum. Admin selects the new role.
+5.  **Confirm Change:** Admin confirms the new role selection.
+6.  **API Call:** `PUT /api/user-institutions/{user_id}/{institution_id}` (or similar, using the composite key or a dedicated ID if `user_institutions` has one) with the new role.
+7.  **Backend Processing:**
+    *   Authentication & Authorization.
+    *   Validate that the `user_institutions` record exists.
+    *   Update the `role` field in the identified `user_institutions` record.
+    *   Create an entry in `audit_logs` (capturing `old_value` and `new_value` for the role).
+8.  **Handle Backend Response:**
+    *   **Success (`200 OK`):** UI displays a success message and reflects the updated role on the user's profile.
+    *   **Not Found (`404 Not Found`):** If the `user_institutions` record doesn't exist.
+    *   **Validation Error (`422 Unprocessable Entity`):** If the new role is invalid.
+    *   **Server Error (`500 Internal Server Error`):** UI displays generic error.
 
----
-
-### **Key Workflow Actions**
-
-#### **1. Access User Management**
-The admin navigates to the `User Management` section of the platform to manage roles and permissions.
-
-##### **Steps:**
-1. **Select User**: The admin selects the user whose role needs modification from the list of users.
-2. **View User Profile**: The platform displays the user's profile page, including a list of institutions the user is associated with.
-
----
-
-#### **2. Edit User Role**
-The admin identifies the target institution and initiates the role change process.
-
-##### **Steps:**
-1. **Select Institution**: The admin clicks "Edit Role" for the specific institution from the list.
-2. **Choose Role**: The system displays a dropdown or modal with available role options (`Standard`, `Manager`, `Admin`, etc.).
-3. **Confirm Role Selection**: The admin selects the new role for the user.
-
----
-
-#### **3. Save Changes**
-The admin finalizes the role change by saving the updates.
-
-##### **Steps:**
-1. **Confirmation Prompt**: The system asks for confirmation to proceed with the role change.
-2. **API Call**: Upon confirmation, the frontend sends a `PUT /api/user-institutions` request with the user ID, institution ID, and new role.
-3. **Backend Processing**: The backend validates the request, updates the user's role in the database, and logs the action in the `audit_logs` table.
-
----
-
-#### **4. Handling Responses**
-The system processes the admin's request and provides feedback.
-
-##### **Steps:**
-- **Success**: The backend responds with `200 OK`, the UI updates to reflect the new role, and a success notification is displayed.
-- **Errors**: 
-  - **Validation Error**: If the user is not associated with the institution, the system returns a `404 Not Found` error.
-  - **System Error**: If the database operation fails, the system returns a `500 Internal Server Error`.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Managing User Roles**
 ```mermaid
 flowchart TD
-    %% Start the Process
-    A[Start: Admin navigates to User Management] --> B[Select user from the list]
-    B --> C[View User Profile]
-    C --> D[Display list of institutions the user belongs to]
-    D --> E[Click Edit Role for the target institution]
-    E --> F[Show dropdown/modal with available roles]
-    F --> G[Select new role, e.g., Standard to Manager]
-    G --> H[Click Save Changes]
-    H --> I[Show confirmation prompt]
+    A["Start: Admin on User Profile page"] --> B["Admin views user's institutional assignments (user_institutions records)"];
+    B --> C["Admin selects a specific institution assignment and clicks 'Edit Role'"];
+    C --> D["UI: Displays role selection (dropdown with Role enum values)"];
+    D --> E["Admin selects new role"];
+    E --> F["Admin clicks 'Save Role' or 'Confirm'"];
 
-    %% Confirm or Cancel
-    I --> J[Confirm changes]
-    I --> K[Cancel changes]
-    K --> C
+    F --> G["API Call: PUT /api/user-institutions/{user_id}/{institution_id} with new role"];
+    G --> H["Backend: Authenticate & Authorize Admin"];
+    H --> I{"Backend: Validate 'user_institutions' record exists"};
+    I -- Not Found --> J["API responds 404 Not Found"];
+    J --> K["UI: Displays 'User not associated with this institution in this way' error"];
+    K --> C;
+    I -- Found --> L{"Backend: Validate new role"};
+    L -- Invalid --> M["API responds 422 Unprocessable Entity"];
+    M --> N["UI: Displays 'Invalid role selected' error"];
+    N --> D;
+    L -- Valid --> O["Backend: Update 'role' in 'user_institutions' table"];
+    O --> P["Backend: Create record in 'audit_logs' (old_value, new_value)"];
+    P --> Q["API responds 200 OK"];
+    Q --> R["UI: Displays 'Success' notification, updates role display on profile"];
+    R --> Z["End"];
 
-    %% API Call and Backend Processing
-    J --> L[API Call: PUT /api/user-institutions]
-    L --> M[Backend Processing]
-    subgraph BackendActions [Backend Actions]
-        M1[Authenticate and authorize admin]
-        M2[Validate user and institution linkage]
-        M3[Update role in user_institutions table]
-        M4[Create audit log entry for role change]
-    end
-
-    %% Handle Responses
-    M --> N[API responds 200 OK]
-    N --> O[UI updates role and shows success notification]
-    O --> C
-
-    M --> P[API responds 404 Not Found]
-    P --> Q[Show error: User not found in institution]
-    Q --> C
-
-    M --> R[API responds 500 Internal Server Error]
-    R --> S[Show generic error alert]
-    S --> H
+    P -- DB Error --> P_DBFail["API responds 500 Internal Server Error"];
+    P_DBFail --> P_DBMsg["UI: Displays 'Unexpected error. Please try again.'"];
+    P_DBMsg --> F;
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Validation Rules**
-- **User-Institution Linkage**: Ensure the user exists within the specified institution before updating their role.
-- **Role Options**: Restricted to predefined enums (`Standard`, `Manager`, `Admin`).
-- **Authorization**: Admin must have permission to manage roles within the institution.
-
-#### **Audit Logging**
-Every role change is logged in the `audit_logs` table, including details such as:
-- **User ID**: The user whose role was modified.
-- **Institution ID**: The institution where the role change occurred.
-- **Changed By**: The admin who performed the action.
-- **Timestamp**: When the change occurred.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of incomplete or invalid forms.
-- **Backend Validation**: Ensures consistency and adherence to database rules.
-- **Fallback Messaging**: Provides clear guidance in case of errors.
-
-#### **Future Enhancements**
-- **Bulk Role Updates**: Allow admins to update roles for multiple users at once.
-- **Role History**: Provide a log of all role changes for each user.
-- **Role Analytics**: Enable tracking of role assignments across institutions.
-
----
-
-### **Key Takeaways**
-- **Centralized Control**: Admins can efficiently manage user roles across multiple institutions.
-- **Robust Validation**: Protects against errors and ensures data integrity.
-- **Accountability**: Audit logs provide traceability for all role changes.
-
-This workflow ensures that user roles are updated securely and accurately, supporting the platform's role-based access control and operational needs.
-
-
----
-
-### **7. 📞 Managing Contacts**
+## **6. 📞 Managing Contacts** (Simplified from #7 in prompt as it was similar)
 
 ### **Overview**
-Managing contacts is a crucial feature within the **StateForce** platform that allows admins and managers to create generic contacts and associate them with institutions or users using specific types (e.g., Emergency, Administrative). This workflow ensures a centralized directory of contacts, enabling effective communication and coordination during emergencies.
-
----
+This workflow covers creating a generic contact record and then associating that contact with an institution, specifying the nature of the contact (e.g., primary, emergency).
 
 ### **Detailed Description**
 
-The workflow consists of two main actions:
-1. **Creating a Generic Contact**: Adding a contact's essential details (e.g., name, email, radio frequency) to the system.
-2. **Linking Contacts to Institutions**: Associating contacts with institutions or users and assigning specific types.
+**Part 1: Creating a Generic Contact**
+1.  **Access Contacts Directory:** User (Admin/Manager) navigates to the contacts management section.
+2.  **Initiate New Contact:** User clicks "Create New Contact."
+3.  **Fill Contact Form:** User enters:
+    *   `name`
+    *   `email` (unique)
+    *   `radio_frequency` (optional)
+    *   *Associated phone numbers can be added in a subsequent step or integrated here.*
+4.  **Submit Contact:** User saves the form.
+5.  **API Call:** `POST /api/contacts`.
+6.  **Backend Processing:** Validate (unique email), create record in `contacts`, log in `audit_logs`.
+7.  **UI Feedback:** Success message, new contact appears in directory.
 
-**Actors:**  
-- `Admin`: Responsible for managing contacts across multiple institutions.  
-- `Manager`: Typically manages contacts within their assigned institution.
+**Part 2: Linking Contact to an Institution**
+1.  **Access Contact Profile or Institution Profile:** User navigates to either the contact's detail page or the institution's detail page.
+2.  **Initiate Linking:** User clicks "Link Contact to Institution" (from contact page) or "Add Institution Contact" (from institution page).
+3.  **Select Contact/Institution & Type:**
+    *   If on contact page: Search/select institution, select `contact_type` (from `ContactTypes` enum).
+    *   If on institution page: Search/select contact, select `contact_type`.
+4.  **Confirm Link:** User confirms.
+5.  **API Call:** `POST /api/institution-contacts` (or similar, e.g., `POST /api/institutions/{id}/contacts`).
+6.  **Backend Processing:** Validate IDs, create record in `institution_contacts` (using composite key: `institution_id`, `contact_id`, `contact_type`), log in `audit_logs`.
+7.  **UI Feedback:** Success message, link is displayed.
 
-**Preconditions:**  
-1. User is authenticated and authorized to manage contacts.  
-2. Institutions or users exist in the system for linking purposes.
-
-**Postconditions:**  
-1. Contacts are stored in the system with their essential details.  
-2. Contacts are successfully linked to institutions or users with defined types.
-
----
-
-### **Key Workflow Actions**
-
-#### **1. Creating a Generic Contact**
-Admins or managers can add new contacts to the directory by entering their details into the system.
-
-##### **Steps:**
-1. **Navigate to Contacts Directory**: User opens the `Directory / Contacts` section from the dashboard.
-2. **Open Create Contact Form**: User clicks "Create New Contact," and the system displays the `Create Contact` form.
-3. **Fill Contact Details**: User enters the following information:
-   - **Name**: Contact's full name.
-   - **Email**: Unique identifier for the contact.
-   - **Radio Frequency**: Communication frequency for emergency services (optional).
-4. **Submit Contact**: User clicks "Save," triggering client-side validation.
-5. **Backend Processing**: The validated data is sent to the backend (`POST /api/contacts`), which performs:
-   - **Authentication & Authorization**: Ensures the user is authorized to create contacts.
-   - **Data Validation**: Checks for unique email addresses and valid inputs.
-   - **Database Operations**: Inserts a new record into the `contacts` table.
-6. **Feedback**:
-   - **Success**: The new contact is created, and the UI displays a success toast notification.
-   - **Validation Error**: If the email is already in use, the form highlights the error for correction.
-   - **System Error**: For backend issues, a generic error alert is displayed.
-
----
-
-#### **2. Linking Contacts to Institutions**
-Contacts can be associated with one or more institutions, defining their role or type within the institution.
-
-##### **Steps:**
-1. **Open Contact Profile**: User navigates to the contact's profile page.
-2. **Initiate Linking**: User clicks "Link to Institution" from the contact's page.
-3. **Search Institution**: System displays:
-   - **Search Box**: Allows the user to find institutions by name or proximity.
-   - **Contact Type Dropdown**: Enables selection of predefined types (e.g., Emergency, Administrative).
-4. **Select Institution and Type**: User selects an institution (e.g., City General Hospital) and assigns a type (e.g., Emergency).
-5. **Submit Link**: User clicks "Link," and the frontend sends a `POST /api/institution-contacts` request.
-6. **Backend Processing**:
-   - **Validate Inputs**: Ensures the institution and contact exist in the system.
-   - **Create Link**: Inserts a record into the `institution_contacts` table using a composite primary key (institution_id, contact_id, contact_type).
-7. **Feedback**:
-   - **Success**: The contact is linked to the institution, and the UI updates to reflect the association.
-   - **Error**: If the contact is already linked with the selected type, an error alert is displayed.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Managing Contacts**
 ```mermaid
 flowchart TD
-    %% Creating a Generic Contact
-    A[Start: User navigates to Contacts Directory] --> B[Click Create New Contact]
-    B --> C[System displays Create Contact form]
-    C --> D[User enters contact details]
-    subgraph ContactDetails [Contact Form Fields]
+    subgraph CreateContact [Part 1: Create Generic Contact]
         direction LR
-        D1[Name: Contact's full name]
-        D2[Email: Unique identifier]
-        D3[Radio Frequency: Optional communication frequency]
+        CC1["Start: User in Contacts Directory"] --> CC2["Clicks 'Create New Contact'"];
+        CC2 --> CC3["Fills form (name, email, radio_freq)"];
+        CC3 --> CC4["Clicks 'Save Contact'"];
+        CC4 --> CC5["API: POST /api/contacts"];
+        CC5 --> CC6{"Backend: Validate, Create 'contacts' record, Log 'audit_logs'"};
+        CC6 -- Success --> CC7["UI: Success, Contact in directory"];
+        CC6 -- Error --> CC8["UI: Error message"];
     end
-    D --> E[Click Save]
-    E --> F[API Call: POST /api/contacts]
-    F --> G[Backend Processing]
-    subgraph BackendActions [Backend Actions]
-        G1[Authenticate and authorize user]
-        G2[Validate contact details]
-        G3[Insert record into contacts table]
-    end
-    G --> H[API responds with success]
-    H --> I[Contact appears in directory, show success notification]
-    G --> J[API responds with validation error]
-    J --> K[Highlight errors on form]
-    K --> D
-    G --> L[API responds with system error]
-    L --> M[Show generic error alert]
-    M --> E
 
-    %% Linking Contacts to Institutions
-    I --> N[Open contact profile]
-    N --> O[Click Link to Institution]
-    O --> P[System displays institution search and type selection]
-    subgraph LinkingDetails [Linking Details]
+    subgraph LinkContact [Part 2: Link Contact to Institution]
         direction LR
-        P1[Search Institution by name/proximity]
-        P2[Select Contact Type from dropdown]
+        LC1["User on Contact Profile or Institution Profile"] --> LC2["Clicks 'Link Contact/Add Institution Contact'"];
+        LC2 --> LC3["UI: Select Contact/Institution & Contact Type (Primary, Emergency, etc.)"];
+        LC3 --> LC4["User confirms selection"];
+        LC4 --> LC5["API: POST /api/institution-contacts"];
+        LC5 --> LC6{"Backend: Validate, Create 'institution_contacts' record, Log 'audit_logs'"};
+        LC6 -- Success --> LC7["UI: Success, Link displayed"];
+        LC6 -- Error --> LC8["UI: Error message (e.g., link already exists)"];
     end
-    P --> Q[Select institution and type]
-    Q --> R[Click Link]
-    R --> S[API Call: POST /api/institution-contacts]
-    S --> T[Backend Processing]
-    subgraph LinkingBackendActions [Backend Actions]
-        T1[Validate institution and contact exists]
-        T2[Insert record into institution_contacts table]
-    end
-    T --> U[API responds with success]
-    U --> V[UI updates to show contact linked to institution]
-    T --> W[API responds with error]
-    W --> X[Show error alert: Contact already linked with this type]
-    X --> R
-    V --> Z[End]
+
+    CC7 --> LC1;
+    CC8 --> CC3;
+    LC8 --> LC3;
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Validation Rules**
-- **Email**: Must be unique across all contacts in the system.
-- **Institution**: Must exist and be active in the `institutions` table.
-- **Contact Type**: Restricted to predefined enums (e.g., Emergency, Administrative).
-
-#### **Audit Logging**
-Every action (creating a contact, linking to an institution) is logged for accountability, including:
-- **Contact Details**: The contact being created or modified.
-- **Institution ID**: The institution linked to the contact.
-- **Changed By**: The user who performed the action.
-- **Timestamp**: When the action occurred.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of invalid or incomplete forms.
-- **Backend Validation**: Ensures consistency and adherence to database rules.
-- **Fallback Messaging**: Guides users in case of errors.
-
-#### **Future Enhancements**
-- **Bulk Linking**: Allow users to link contacts to multiple institutions simultaneously.
-- **Contact Analytics**: Provide insights into contact associations and usage trends.
-- **Role-Based Filtering**: Enable filtering of contacts based on their assigned type.
-
----
-
-### **Key Takeaways**
-- **Streamlined Workflow**: Simplifies the process of managing and associating contacts.
-- **Robust Validation**: Ensures data accuracy and integrity.
-- **Accountability**: Audit logs provide traceability for all contact-related actions.
-
-This workflow ensures that contacts are created and linked efficiently, enabling seamless communication and coordination during emergencies.
-
----
-
-### **8. 🚑 Registering and Transferring a Patient**
+## **7. 🚑 Registering and Transferring a Patient** (Simplified from #8 in prompt, assuming `patients` table is not directly in schema but managed via event context)
 
 ### **Overview**
-This workflow is a critical feature of the **StateForce** platform, derived from the CRUM manual, that details how paramedics register patients at an event scene and how dispatchers manage their transfer to medical facilities. It ensures streamlined tracking of patients throughout their emergency journey, providing accountability, efficient resource allocation, and real-time updates to all stakeholders.
-
----
+This workflow describes how event-related "patient" information (managed as part of an event's details or through specialized notes/resources) is handled, from initial report at an event scene to their notional transfer to a medical facility. Since there isn't a dedicated `patients` table, this focuses on how `events`, `resources` (e.g., ambulances), and `event_institutions` (e.g., hospitals) interact.
 
 ### **Detailed Description**
 
-The workflow is divided into two main actions:
-1. **Registering a Patient**: Paramedics at the event scene record patient details and vitals to create a new entry in the system.
-2. **Transferring a Patient**: Dispatchers initiate and manage the patient's transfer to a medical facility, tracking the process until completion.
+**Part 1: Logging Patient Information within an Event**
+*   **Actor:** `Paramedic` (Standard User) or `Dispatcher`
+*   **Action:** When an event is created or updated (`events` table), details about affected individuals are recorded in `events.description`, `events.people_affected`, and potentially in linked `notes` (via `event_notes`). The `events.triage_status` reflects the overall severity.
 
-**Actors:**  
-- `Paramedic`: Responsible for registering patients and recording vitals at the event scene.  
-- `Dispatcher`: Manages patient transfers and resource allocation from the CRUM coordination center.
+**Part 2: "Transferring" a Patient (Assigning Transport Resource and Destination Institution)**
+*   **Actor:** `Dispatcher` or `Manager`
+*   **Action:**
+    1.  **Identify Need:** Based on event details and patient information (in `events.description` or `notes`), a decision is made to "transfer" (i.e., transport) affected individuals.
+    2.  **Assign Transport Resource:** An available ambulance (`resources` table, type 'Ambulance') is assigned to the event via `event_resources`. Its status changes to `assigned`.
+    3.  **Assign Destination Facility:** A medical center (`institutions` table, type 'Medical Center') is assigned to the event as a destination via `event_institutions`.
+    4.  **Update Event/Resource Status:**
+        *   The ambulance's status (in `resources`) might be updated (e.g., `en_route_to_hospital`, then `at_hospital`, then `available` after drop-off).
+        *   The event's status (`events.status`) might be updated (e.g., `patient_en_route`, `patient_arrived_at_facility`).
+        *   Notes in `event_notes` would track the patient's movement and handoff.
 
-**Preconditions:**  
-1. An active event exists.  
-2. Paramedics and dispatchers have access to the StateForce platform.  
-
-**Postconditions:**  
-1. The patient is registered and their details are tracked in the system.  
-2. The patient's transfer is successfully completed, with updated records for resource usage and location.
-
----
-
-### **Key Workflow Actions**
-
-#### **1. Registering a Patient**
-Paramedics record patient details and periodically update their vitals at the event scene.
-
-##### **Steps:**
-1. **Access Event**: Paramedic logs into the mobile platform and accesses the active event.
-2. **Open Patient Form**: Paramedic clicks "Add Patient," and the system displays the `New Patient` form.
-3. **Enter Patient Details**: Paramedic fills out essential fields, such as:
-   - **Name**: If known.
-   - **Age / Gender**: Basic demographic information.
-   - **Initial Triage Status**: Emergency severity level (e.g., Red, Yellow, Green).
-   - **Preliminary Diagnosis**: Initial observations (e.g., Head trauma).
-4. **Submit Form**: Paramedic clicks "Save Patient," triggering client-side validation.
-5. **Backend Processing**: The validated data is sent to the backend (`POST /api/patients`), which performs:
-   - **Authentication & Authorization**: Ensures the user is authorized to create patient records.
-   - **Database Operations**: Creates a new record in the `patients` table and returns the patient ID.
-6. **Feedback**:
-   - **Success**: The patient record is created, and the paramedic can begin recording vitals.
-   - **Error**: Validation or system errors are displayed, allowing the paramedic to retry.
-
-##### **Recording Vitals**:
-1. **Enter Vitals**: Paramedic periodically records measurements (e.g., Heart Rate, Blood Pressure) via the mobile platform.
-2. **Submit Vitals**: Each entry triggers an API call (`POST /api/patient-vitals`), updating the `patient_vitals` table.
-3. **Feedback**:
-   - **Success**: Vitals are saved and displayed in the patient's profile.
-   - **Error**: System issues or invalid inputs prompt an error alert.
-
----
-
-#### **2. Transferring a Patient**
-Dispatchers ensure the patient is transported to the appropriate medical facility using available resources.
-
-##### **Steps:**
-1. **Determine Transfer Need**: Dispatcher reviews patient details and identifies the need for transfer.
-2. **Open Transfer Form**: Dispatcher clicks "Initiate Transfer," and the system displays the `Patient Transfer` form.
-3. **Enter Transfer Details**: Dispatcher selects:
-   - **Destination**: A suitable medical facility (e.g., City General Hospital).
-   - **Transport Resource**: An available resource (e.g., Ambulance A-08).
-4. **Submit Transfer**: Dispatcher clicks "Confirm Transfer," triggering an API call (`POST /api/patient-transfers`).
-5. **Backend Processing**:
-   - **Validate Inputs**: Ensures the patient, destination, and resource are valid.
-   - **Create Transfer Record**: Inserts a new entry in the `patient_transfers` table with `status: in_progress`.
-6. **Feedback**:
-   - **Success**: All relevant parties (Dispatcher, Ambulance, Hospital) receive updates, and the transfer process begins.
-   - **Error**: Validation or system errors prevent the transfer, prompting a retry.
-
-##### **Completing the Transfer**:
-1. **Hospital Confirmation**: Upon arrival, the hospital user confirms the patient's receipt.
-2. **Finalize Transfer**: The platform updates the transfer status (`PUT /api/patient-transfers/{id}/complete`) and:
-   - Sets `status: done` in the `patient_transfers` table.
-   - Updates the patient's `current_location_id`.
-   - Marks the transport resource (e.g., Ambulance A-08) as `available`.
-3. **Feedback**:
-   - **Success**: The patient transfer is finalized, and all records are updated.
-   - **Error**: System issues or invalid inputs prompt an error alert.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Patient Handling (Event-Centric)**
 ```mermaid
 flowchart TD
-    %% Registering a Patient
-    A[Start: Paramedic is at event scene] --> B[Access event on mobile platform]
-    B --> C[Click Add Patient]
-    C --> D[System displays New Patient form]
-    subgraph PatientForm [Patient Form Fields]
-        direction LR
-        D1[Name: If known]
-        D2[Age / Gender]
-        D3[Initial Triage Status: Emergency severity level]
-        D4[Preliminary Diagnosis: Observations]
-    end
-    D --> E[Click Save Patient]
-    E --> F[API Call: POST /api/patients]
-    F --> G[Backend Processing]
-    subgraph PatientBackendActions [Backend Actions]
-        G1[Authenticate and authorize paramedic]
-        G2[Validate patient details]
-        G3[Insert record into patients table]
-    end
-    G --> H[Patient record created, start recording vitals]
-    G --> I[API responds with error]
-    I --> J[Show error alert, retry]
-    J --> D
+    A["Start: Event is active, patient information logged in event details/notes"] --> B["Dispatcher/Manager decides patient needs transport"];
 
-    %% Recording Patient Vitals
-    H --> K[Periodically record vitals 'e.g., Heart Rate, BP']
-    K --> L[API Call: POST /api/patient-vitals]
-    L --> M[Backend Processing]
-    M --> N[Vitals saved successfully]
-    M --> O[API responds with error]
-    O --> P[Show error alert, retry]
-    P --> K
+    B --> C_AssignAmbulance["Assign Ambulance (Resource) to Event"];
+    C_AssignAmbulance --> C_SelectAmb["UI: Select available Ambulance from 'resources'"];
+    C_SelectAmb --> C_ConfirmAmb["User confirms"];
+    C_ConfirmAmb --> C_APIAmb["API: POST /api/events/{id}/resources (for ambulance)"];
+    C_APIAmb --> C_BackendAmb{"Backend: Create 'event_resources', Update ambulance 'resources.status' to 'assigned/en_route_hospital', Log 'audit_logs'"};
+    C_BackendAmb -- Success --> C_UIAmb["UI: Ambulance assigned, status updated"];
 
-    %% Transferring a Patient
-    N --> Q[Dispatcher reviews patient details]
-    Q --> R[Click Initiate Transfer]
-    R --> S[System displays Patient Transfer form]
-    subgraph TransferForm [Transfer Form Fields]
-        direction LR
-        S1[Destination: Select medical facility]
-        S2[Transport Resource: Select ambulance]
-    end
-    S --> T[Click Confirm Transfer]
-    T --> U[API Call: POST /api/patient-transfers]
-    U --> V[Backend Processing]
-    subgraph TransferBackendActions [Backend Actions]
-        V1[Validate transfer details]
-        V2[Insert record into patient_transfers table]
-    end
-    V --> W[Transfer initiated, notify all parties]
-    V --> X[API responds with error]
-    X --> Y[Show error alert, retry]
-    Y --> S
+    C_UIAmb --> D_AssignHospital["Assign Destination Hospital (Institution) to Event"];
+    D_AssignHospital --> D_SelectHosp["UI: Select Medical Center from 'institutions'"];
+    D_SelectHosp --> D_ConfirmHosp["User confirms"];
+    D_ConfirmHosp --> D_APIHosp["API: POST /api/events/{id}/institutions (for hospital)"];
+    D_APIHosp --> D_BackendHosp{"Backend: Create 'event_institutions', Log 'audit_logs'"};
+    D_BackendHosp -- Success --> D_UIHosp["UI: Hospital assigned"];
 
-    %% Completing Transfer
-    W --> Z[Ambulance arrives at hospital]
-    Z --> AA[Hospital confirms patient arrival]
-    AA --> AB[API Call: PUT /api/patient-transfers/complete]
-    AB --> AC[Backend Processing]
-    subgraph CompleteTransferActions [Backend Actions]
-        AC1[Update transfer status to done]
-        AC2[Update patient's current location]
-        AC3[Mark transport resource as available]
-    end
-    AC --> AD[Transfer finalized, records updated]
-    AC --> AE[API responds with error]
-    AE --> AF[Show error alert, retry]
-    AF --> AA
-    AD --> AG[End]
+    D_UIHosp --> E_TrackProgress["Track Progress via Event Status & Notes"];
+    E_TrackProgress --> E_UpdateAmbStatus1["Field unit (Ambulance) updates status: 'Arrived at Hospital' (via API on 'resources' or event note)"];
+    E_UpdateAmbStatus1 --> E_UpdateEventStatus["Dispatcher updates 'events.status' (e.g., 'patient_at_facility')"];
+    E_UpdateEventStatus --> E_UpdateAmbStatus2["Ambulance becomes 'available' (update 'resources.status') after patient handoff"];
+    E_UpdateAmbStatus2 --> Z["End of this 'transfer' phase"];
+
+    C_BackendAmb -- Error --> C_ErrorAmb["UI: Error assigning ambulance"];
+    D_BackendHosp -- Error --> D_ErrorHosp["UI: Error assigning hospital"];
+```
+*This flow is adapted as there's no explicit `patients`, `patient_vitals`, or `patient_transfers` table in the provided schema. Patient management is inferred through event details, notes, and resource/institution assignments.*
+
+---
+
+## **8. 💬 Logging a Communication Entry** (Simplified from #9 in prompt)
+
+### **Overview**
+Dispatchers at the CRUM log significant communications (radio, phone) related to an active event into the `communications_log` table for audit and reference.
+
+### **Detailed Description**
+1.  **Access Event:** Dispatcher is on an active event's detail page.
+2.  **Initiate Log:** Clicks "Log Communication."
+3.  **Fill Log Form:**
+    *   `channel`: (e.g., `radio`, `phone`) - *This field is not in `communications_log` but is good practice, could be in `description`.*
+    *   `from_text` / `to_text`: Free text for sender/receiver. *Schema has `from_user_id`, `to_user_id`, `from_resource_id`, `to_resource_id` - form should map to these or use text fields if entities are external.*
+    *   `summary`: The content of the communication.
+    *   `event_id`: Automatically linked.
+    *   `user_id`: (Dispatcher logging it) automatically linked.
+4.  **Submit Log:** Clicks "Save Log."
+5.  **API Call:** `POST /api/communications-log` (or `POST /api/events/{id}/communications`).
+6.  **Backend Processing:** Validate, create record in `communications_log`, link to `event_id` and `user_id`, log in `audit_logs`.
+7.  **UI Feedback:** Success message, log appears in event's communication timeline.
+
+### **Workflow Diagram: Logging Communication**
+```mermaid
+flowchart TD
+    A["Start: Dispatcher on Event Detail page, significant communication occurs"] --> B["Clicks 'Log Communication'"];
+    B --> C["UI: Displays 'New Communication Log' form"];
+    C --> D["Dispatcher fills form (channel, from, to, summary)"];
+    D --> E["Clicks 'Save Log'"];
+    E --> F["API: POST /api/communications-log"];
+    F --> G{"Backend: Validate, Create 'communications_log' record (linked to event_id, user_id), Log 'audit_logs'"};
+    G -- Success --> H["UI: Success, Log appears in event timeline"];
+    G -- Error --> I["UI: Error message"];
+    H --> A;
+    I --> C;
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Validation Rules**
-- **Triage Status**: Must be selected from predefined enums (`Red`, `Yellow`, `Green`).
-- **Destination**: Must exist in the `medical_centers` table.
-- **Transport Resource**: Must be available and valid.
-
-#### **Audit Logging**
-- Log patient registration and transfer actions in the `audit_logs` table for accountability.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents incomplete or invalid submissions.
-- **Backend Validation**: Ensures consistency and adherence to database rules.
-- **Messaging**: Provides clear guidance for retrying failed actions.
-
-#### **Future Enhancements**
-- **Automated Transfer Suggestions**: Recommend destinations and resources based on proximity and availability.
-- **Real-Time Notifications**: Notify all parties of transfer status updates.
-- **Vitals Analytics**: Provide trends and insights into patient vitals for medical analysis.
-
----
-
-### **Key Takeaways**
-- **Streamlined Process**: Ensures seamless patient registration and transfer management.
-- **Robust Validation**: Protects against errors and maintains data integrity.
-- **Accountability**: Audit logs and communication updates provide traceability for all actions.
-
-This workflow is crucial for efficient emergency response, enabling paramedics and dispatchers to work collaboratively while ensuring patient safety.
-
----
-
-### **9. 💬 Logging a Communication Entry**
+## **9. 📜 Reviewing Audit Logs** (Simplified from #10 in prompt)
 
 ### **Overview**
-This workflow describes the process by which a dispatcher at the **CRUM (Central Coordination Center)** logs significant communications related to an active event. Such entries may include radio calls, phone conversations, or other forms of communication that are critical for coordinating emergency responses. The workflow ensures that all communications are documented for accountability and reference.
-
----
+`Superadmins` and `Admins` review the `audit_logs` table to track actions performed within the system for accountability and security.
 
 ### **Detailed Description**
+1.  **Access Audit Logs:** User navigates to the "Audit Logs" section in System Administration.
+2.  **Default View:** Shows recent logs, sortable and paginated.
+3.  **Apply Filters:** User can filter by:
+    *   `entity_name` (e.g., `events`, `users`)
+    *   `entity_id`
+    *   `action` (from `LogActions` enum: `created`, `updated`, `delete`)
+    *   `user_id` (who performed the action)
+    *   Date Range (`created_at` of the log entry)
+4.  **Retrieve Logs:** User applies filters.
+5.  **API Call:** `GET /api/audit-logs` with filter parameters.
+6.  **Backend Processing:** Query `audit_logs` table based on filters, with pagination.
+7.  **Display Results:** UI updates with filtered, paginated logs. Each entry shows timestamp, user, action, entity, and a way to view `old_value`/`new_value` (e.g., a modal showing JSON diff).
 
-The workflow outlines the steps for logging a communication entry, from initiating the log to saving the details in the database. It also includes error handling and cancellation paths to ensure smooth operation.
-
-**Actor:**  
-- `Dispatcher`: Responsible for managing and logging communications during active events.
-
-**Preconditions:**  
-1. An active event is being managed.  
-2. Dispatcher is logged into the platform and authorized to log communications.
-
-**Postconditions:**  
-1. Communication entry is recorded in the system, linked to the event and user.  
-2. The entry appears in the event's timeline for reference and accountability.
-
----
-
-### **Key Workflow Actions**
-
-#### **1. Initiating the Communication Log**
-Dispatchers begin the process by accessing the active event on the platform and clicking "Log Communication."
-
-##### **Steps:**
-1. **Event Context**: The dispatcher is managing an active event where significant communication occurs (e.g., an ambulance requests medical advice).
-2. **Open Log Form**: Dispatcher clicks "Log Communication" on the `Event Detail` page, and the system displays the `New Communication Log` form.
-
----
-
-#### **2. Filling Out the Log Form**
-The dispatcher enters the critical details of the communication in the form.
-
-##### **Form Fields:**
-1. **Channel**: Selects the communication channel (e.g., Radio, Phone) from predefined options.
-2. **From**: Specifies the sender of the communication (e.g., Ambulance A-08) by selecting from assigned resources or entering manually.
-3. **To**: Indicates the recipient of the communication (e.g., CRUM Medical Director).
-4. **Summary**: Provides a concise description of the communication (e.g., Ambulance requests advice for patient X with difficulty breathing).
-
-##### **Steps:**
-1. **Complete Form**: Dispatcher fills in all required fields with accurate information.
-2. **Submit Log**: Dispatcher clicks "Save Log," and the system performs client-side validation to ensure no fields are missing or invalid.
-
----
-
-#### **3. Saving the Log**
-The validated data is sent to the backend for processing.
-
-##### **Backend Processing:**
-1. **Authenticate User**: Ensures the dispatcher is authorized to log communications.
-2. **Validate Data**: Checks for completeness and consistency in the entered details.
-3. **Database Operations**: Creates a new record in the `communications_log` table, linking it to the event and user.
-
-##### **Feedback:**
-- **Success**: The backend responds with `201 Created`, and the UI displays a success toast notification while adding the log entry to the event's timeline.
-- **Error**: If the backend encounters validation or system errors, the dispatcher is notified with an alert message.
-
----
-
-#### **4. Cancellation**
-Dispatchers can cancel the process at any point, closing the form without saving.
-
-##### **Steps:**
-1. **Click Cancel**: Dispatcher clicks "Cancel" on the form.
-2. **Return to Event Detail**: The form closes, and the user is redirected back to the `Event Detail` page.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Reviewing Audit Logs**
 ```mermaid
 flowchart TD
-    %% Start the Process
-    A[Start: Significant communication occurs] --> B[Dispatcher clicks Log Communication on Event Detail page]
-    B --> C[System displays New Communication Log form]
-
-    %% Filling Out the Form
-    C --> D[Dispatcher enters communication details]
-    subgraph LogForm [Log Form Fields]
-        direction LR
-        D1[Channel: Select communication channel]
-        D2[From: Specify sender 'e.g., Ambulance A-08']
-        D3[To: Specify recipient 'e.g., CRUM Medical Director']
-        D4[Summary: Describe communication]
-    end
-    D --> E[Click Save Log]
-    E --> F[API Call: POST /api/communications-log]
-    F --> G[Backend Processing]
-    subgraph BackendActions [Backend Processing]
-        G1[Authenticate dispatcher]
-        G2[Validate log details]
-        G3[Insert record into communications_log table]
-    end
-    G --> H[API responds 201 Created]
-    H --> I[UI shows success notification and updates event timeline]
-    I --> B
-
-    %% Error Handling
-    G --> J[API responds with error]
-    J --> K[Show error alert: Failed to save log entry]
-    K --> E
-
-    %% Cancellation Path
-    C --> L[Dispatcher clicks Cancel]
-    L --> M[Form closes without saving]
-    M --> B
+    A["Start: Admin/Superadmin navigates to Audit Logs section"] --> B["UI: Displays recent audit logs (paginated)"];
+    B --> C["User applies filters (entity_name, entity_id, action, user_id, date_range)"];
+    C --> D["Clicks 'Apply Filters'"];
+    D --> E["API: GET /api/audit-logs with filter params"];
+    E --> F{"Backend: Query 'audit_logs' table based on filters, paginate results"};
+    F -- Success --> G["UI: Displays filtered, paginated audit logs"];
+    F -- Error --> H["UI: Error message (e.g., invalid filter)"];
+    G --> C;
+    H --> C;
+    G --> Z["End / View Log Details"];
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Validation Rules**
-- **Channel**: Must be selected from predefined enums (e.g., Radio, Phone).
-- **Sender and Recipient**: Must exist within the system or be valid resources.
-- **Summary**: Should be concise but descriptive (maximum character limit may apply).
-
-#### **Audit Logging**
-All communication logs are recorded in the `audit_logs` table, including:
-- **Event ID**: The event associated with the log.
-- **User ID**: The dispatcher who created the log.
-- **Timestamp**: Exact time the log was created.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of incomplete or invalid forms.
-- **Backend Validation**: Ensures consistency and adherence to database rules.
-- **Fallback Messaging**: Guides users in case of errors with actionable instructions.
-
-#### **Future Enhancements**
-- **Real-Time Notifications**: Notify all relevant parties when a communication log is added.
-- **Searchable Logs**: Enable filtering and searching of communication logs within the event timeline.
-- **Categorization**: Allow grouping of logs by type (e.g., Medical Advice, Resource Request).
-
----
-
-### **Key Takeaways**
-- **Streamlined Logging**: Simplifies the process of documenting critical communications.
-- **Robust Validation**: Ensures data integrity and prevents errors during submission.
-- **Accountability**: Audit logs provide traceability for all communication entries.
-
-This workflow is essential for maintaining accurate records of communications during emergency operations, ensuring transparency and effective coordination.
-
----
-
-### **10. 📜 Reviewing Audit Logs**
+## **10. 📅 Create Calendar Event** (Simplified from #11 in prompt)
 
 ### **Overview**
-Audit logs are a critical feature of the **StateForce** platform, enabling privileged users such as `Superadmins` and `Admins` to review a detailed trail of actions taken within the system. This ensures accountability, traceability, and compliance with operational and security standards. The workflow describes how users can navigate, filter, and analyze audit logs for specific entities, users, actions, and timeframes.
-
----
+A `Manager` (or other authorized user) schedules a new calendar event (e.g., team meeting, training) for an institution or team using the `calendar_entries` table.
 
 ### **Detailed Description**
-
-This workflow explains the process for accessing and filtering audit logs within the system. It ensures that privileged users can efficiently retrieve relevant logs while handling errors gracefully.
-
-**Actor:**  
-- `Superadmin`: Has full access to all audit logs across the system.  
-- `Admin`: May have restricted access depending on organizational policies.
-
-**Preconditions:**  
-1. User is authenticated and has permissions to view audit logs.  
-2. The system contains audit logs generated by actions across various entities (e.g., events, users, institutions).
-
-**Postconditions:**  
-1. The user successfully retrieves relevant audit logs based on applied filters.  
-2. Logs are displayed in a paginated table with actionable details for review.
-
----
-
-### **Key Workflow Actions**
-
-#### **1. Accessing Audit Logs**
-Privileged users begin by navigating to the `Audit Logs` section within the `System Administration` module.
-
-##### **Steps:**
-1. **Access System Administration**: User logs into the platform and selects `System Administration`.
-2. **Open Audit Logs**: User clicks on the `Audit Logs` option, and the system displays the audit log view.
-3. **Default View**: By default, the system shows the most recent logs for all entities, sorted by timestamp.
-
----
-
-#### **2. Filtering Audit Logs**
-Users can apply various filters to narrow down the logs to specific entries of interest.
-
-##### **Filtering Options:**
-1. **Entity Name**: Selects the table or entity type (e.g., `events`, `users`, `institutions`) from a dropdown menu.
-2. **Entity ID**: Enters a specific ID to focus on a particular record (e.g., `12345`).
-3. **Action Type**: Checks boxes for actions (`created`, `updated`, `deleted`) based on the `LogActions` enum.
-4. **User**: Searches for logs associated with a specific user by name or email.
-5. **Date Range**: Specifies a start and end date for filtering logs within a defined timeframe.
-
-##### **Steps:**
-1. **Apply Filters**: User configures the desired filters and clicks "Apply."
-2. **Frontend Request**: The system sends a `GET /api/audit-logs` request, including the filter parameters in the query string.
-
----
-
-#### **3. Retrieving Filtered Results**
-The backend processes the filter request and retrieves matching audit logs.
-
-##### **Backend Processing:**
-1. **Parse Query Parameters**: Backend parses the filters received in the query string.
-2. **Construct Database Query**: Backend constructs a query on the `audit_logs` table using the provided filters.
-3. **Execute Query**: Executes the query with pagination to manage large datasets.
-
-##### **Feedback:**
-- **Success**: Backend responds with `200 OK` and a paginated list of matching log entries.
-- **Error**: If the query fails (e.g., invalid filters or system issues), the backend responds with `400 Bad Request` or `500 Internal Server Error`.
-
----
-
-#### **4. Displaying Results**
-The system updates the UI to display filtered results in a structured table.
-
-##### **Results Table:**
-1. **Timestamp**: When the action occurred.
-2. **User**: The user who performed the action.
-3. **Action**: Type of action taken (e.g., `created`, `updated`, `deleted`).
-4. **Entity**: The entity affected by the action (e.g., `events`, `users`).
-5. **Details**: A button or link to view additional details (e.g., JSON diff showing changes).
-
-##### **Steps:**
-1. **Update UI**: The existing logs are cleared, and the filtered results are displayed.
-2. **Pagination**: Users can navigate through pages of results if the dataset is large.
-
----
-
-#### **5. Handling Errors**
-If the system encounters an error while retrieving logs, it displays an appropriate message.
-
-##### **Error Handling:**
-- **Display Alert**: An error message appears above the filter panel (e.g., "Could not retrieve logs.").
-- **Retry Option**: Users can adjust filters or retry the request.
-
----
-
-### **Improved Workflow Diagram**
-
-```mermaid
-flowchart TD
-    %% Accessing Audit Logs
-    A[Start: User navigates to System Administration -> Audit Logs] --> B[System displays Audit Log view]
-    B --> C[Default view shows recent logs for all entities]
-
-    %% Filtering Audit Logs
-    C --> D[User opens filter options]
-    subgraph FilterOptions [Filtering Options]
-        direction LR
-        D1[Entity Name: Select entity type]
-        D2[Entity ID: Enter specific record ID]
-        D3[Action: Check action types 'created, updated, deleted']
-        D4[User: Search specific user]
-        D5[Date Range: Specify start and end date]
-    end
-    D --> E[User applies filters]
-    E --> F[Frontend sends GET /api/audit-logs with filters]
-    F --> G[Backend processes filter request]
-    subgraph BackendActions [Backend Processing]
-        G1[Parse filter parameters]
-        G2[Construct query on audit_logs table]
-        G3[Execute query with pagination]
-    end
-
-    %% Handling Response
-    G --> H[API responds 200 OK with filtered results]
-    H --> I[UI displays logs in a paginated table]
-    subgraph ResultsTable [Results Table]
-        direction LR
-        I1[Timestamp]
-        I2[User]
-        I3[Action]
-        I4[Entity]
-        I5[Details: View JSON diff]
-    end
-    I --> D
-
-    %% Error Handling
-    G --> J[API responds with error]
-    J --> K[Show error message: Could not retrieve logs]
-    K --> D
-
-    %% End Workflow
-    I --> Z[End]
-```
-
----
-
-### **Developer Notes**
-
-#### **Validation Rules**
-- **Entity Name**: Must match valid table names in the system.
-- **Entity ID**: Should correspond to existing records in the selected entity.
-- **Action Type**: Must be one of the predefined values (`created`, `updated`, `deleted`).
-- **Date Range**: Start date cannot be later than the end date.
-
-#### **Audit Log Structure**
-Each log entry includes:
-- **Timestamp**: Exact time the action occurred.
-- **User**: Identifier for the user who performed the action.
-- **Action**: Type of action taken.
-- **Entity Name**: Table or entity affected.
-- **Entity ID**: ID of the affected record.
-- **Details**: JSON or other structured data showing changes made.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of invalid filters.
-- **Backend Validation**: Ensures query parameters are valid and consistent.
-- **Fallback Messaging**: Guides users to retry or adjust filters.
-
-#### **Future Enhancements**
-- **Export Logs**: Allow users to export filtered logs as CSV or JSON for external analysis.
-- **Log Visualization**: Provide charts and summaries of audit activity (e.g., actions over time).
-- **Advanced Filters**: Enable more granular filtering, such as changes made to specific fields.
-
----
-
-### **Key Takeaways**
-- **Accountability**: Audit logs provide a reliable trail of all actions performed within the system.
-- **Ease of Use**: Filtering options and a structured table make reviewing logs intuitive.
-- **Error Resilience**: The system gracefully handles errors and allows users to retry or refine their queries.
-
-This workflow ensures transparency and supports compliance requirements by enabling privileged users to audit system activities effectively.
-
----
-
-## 11. 📅 Create Calendar Event
-
-### **Overview**
-This workflow explains how a manager schedules a new calendar event for an institution or team. Calendar events are essential for organizing operational activities, such as team meetings, training sessions, or resource allocation deadlines. The flow describes the interaction between the user, the system's interface, backend, and database.
-
----
-
-### **Detailed Description**
-
-The process involves filling out a form with event details, submitting the information, and ensuring the event is linked to the appropriate institution. It highlights the seamless integration between the frontend, backend, and database.
-
-**Actor:**  
-- `Manager`: Responsible for creating and managing calendar entries for their institution or team.
-
-**Preconditions:**  
-1. User is authenticated and authorized to schedule calendar events.  
-2. Institution exists in the system and is accessible to the user.  
-
-**Postconditions:**  
-1. Calendar event is successfully created and linked to the specified institution or team.  
-2. Event appears in the institution's calendar view.
-
----
-
-### **Key Workflow Actions**
-
-#### **1. Access Calendar Event Form**
-The manager begins by opening the "Create Calendar Event" form in the system interface.
-
-##### **Steps:**
-1. **Navigate to Calendar**: Manager logs into the platform and selects the calendar module from the dashboard.
-2. **Open Create Event Form**: Manager clicks "Create Calendar Event," and the system displays a form with input fields.
-
----
-
-#### **2. Fill Event Details**
-Manager enters the necessary information to define the calendar event.
-
-##### **Form Fields:**
-1. **Title**: Name of the event (e.g., "Monthly Team Meeting").
-2. **Description**: Optional details about the event's purpose or agenda.
-3. **Date and Time**: Specifies when the event will take place.
-4. **Recurrence**: If applicable, sets the event to repeat daily, weekly, monthly, or annually.
-
-##### **Steps:**
-1. **Complete Form**: Manager fills out all required and optional fields.
-2. **Validation**: System ensures all required fields (e.g., title, date) are filled correctly.
-
----
-
-#### **3. Submit Event Details**
-Once the form is completed, the manager submits the event to the system.
-
-##### **Steps:**
-1. **Submit Form**: Manager clicks "Save Event," and the frontend sends the data to the backend via an API request (`POST /api/calendar-events`).
-2. **Backend Processing**:
-   - **Authenticate User**: Verifies the manager's permissions.
-   - **Validate Inputs**: Checks for valid data (e.g., date format, title length).
-   - **Database Operations**: 
-     - Creates a new record in the `calendar_entries` table with the event details.
-     - Links the calendar entry to the specified institution in the `calendar_entries_institutions` table.
-
----
-
-#### **4. View Confirmation**
-The system processes the request and provides feedback to the manager.
-
-##### **Feedback:**
-- **Success**: Backend responds with `201 Created`, returning the event ID. The UI displays a confirmation message and updates the calendar view to include the new event.
-- **Error**: If validation or database issues occur, the system displays an alert with actionable instructions.
-
----
-
-### **Improved Workflow Diagram**
-
+1.  **Access Calendar:** Manager navigates to the calendar module.
+2.  **Initiate New Event:** Clicks "Create Calendar Event."
+3.  **Fill Event Form:**
+    *   `title`, `description`
+    *   `scheduled_at`, `ends_at` (or `duration`)
+    *   `priority` (from `PriorityLevel` enum)
+    *   `visibility` (from `Visibility` enum)
+    *   `recurrence_rule`, `repeat_until` (if recurring)
+    *   Link to `event_id` (optional, if calendar entry is for a specific emergency event)
+    *   Link to `institution_id` (via `calendar_entries_institutions` table)
+4.  **Submit Event:** Clicks "Save Event."
+5.  **API Call:** `POST /api/calendar-entries`.
+6.  **Backend Processing:** Validate, create `calendar_entries` record, create `calendar_entries_institutions` record, log in `audit_logs`.
+7.  **UI Feedback:** Success message, event appears on calendar.
+
+### **Workflow Diagram: Create Calendar Event**
 ```mermaid
 sequenceDiagram
-    participant Manager as Calendar Scheduler
-    participant UI as User Interface
-    participant API as Backend API
-    participant DB as Database
+    participant Manager
+    participant UI
+    participant API
+    participant DB
 
-    %% Opening the Form
-    Manager->>UI: Open "Create Calendar Event" form
-    UI->>Manager: Display form fields (title, description, date, recurrence)
-
-    %% Submitting Event Details
-    Manager->>UI: Fill out and submit event details
-    UI->>API: Send API request with calendar event data
-    API->>DB: Create record in calendar_entries table
-    API->>DB: Link entry to institution in calendar_entries_institutions table
-
-    %% Feedback and Confirmation
-    API->>UI: Return confirmation and event ID
-    UI->>Manager: Display success message and update calendar view
+    Manager->>UI: Navigate to Calendar, Click 'Create Event'
+    UI->>Manager: Display 'Create Calendar Event' form
+    Manager->>UI: Fill form (title, date, institution, etc.), Click 'Save'
+    UI->>API: POST /api/calendar-entries with event data
+    API->>DB: Validate data
+    DB->>API: Validation OK
+    API->>DB: Create 'calendar_entries' record
+    API->>DB: Create 'calendar_entries_institutions' record
+    API->>DB: Log in 'audit_logs'
+    DB->>API: Records created
+    API->>UI: Success response (201 Created)
+    UI->>Manager: Display 'Success', Event appears on calendar
 ```
 
 ---
 
-### **Developer Notes**
-
-#### **Validation Rules**
-- **Title**: Must be non-empty and within character limits.
-- **Date and Time**: Must be in a valid format and not in the past.
-- **Recurrence**: If set, must follow predefined patterns (e.g., daily, weekly).
-
-#### **Audit Logging**
-All changes to calendar events should be logged in the `audit_logs` table, including:
-- **User ID**: The manager who created the event.
-- **Timestamp**: When the event was created.
-- **Details**: Summary of the event and its associated institution.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of incomplete or invalid forms.
-- **Backend Validation**: Ensures data integrity and adherence to database rules.
-- **Fallback Messaging**: Guides users to retry or correct errors.
-
-#### **Future Enhancements**
-- **Event Notifications**: Send email or SMS reminders for upcoming events.
-- **Conflict Detection**: Warn managers of overlapping or conflicting events for the same institution.
-- **Analytics**: Provide insights into event frequency and participation.
-
----
-
-### **Key Takeaways**
-- **Streamlined Scheduling**: Simplifies the process of creating and linking calendar events.
-- **Robust Validation**: Ensures data accuracy and integrity.
-- **Accountability**: Audit logs track all event-related actions for transparency.
-
-This workflow ensures efficient scheduling and tracking of activities, improving operational coordination for institutions and teams.
-
----
-
-## 12. 📎 Attach File
+## **11. 📎 Attach File** (Simplified from #12 in prompt)
 
 ### **Overview**
-The "Attach File" workflow allows users to upload files (e.g., images, documents, reports) and associate them with specific entities such as events, institutions, or resources. This feature is crucial for providing additional context or documentation during emergency management operations. The workflow ensures seamless integration of uploaded files with the system.
-
----
+Users can upload files (images, documents) and associate them with entities like events, institutions, or resources using the `attachments` table and corresponding join tables (e.g., `event_attachments`).
 
 ### **Detailed Description**
+1.  **Access Entity:** User is viewing an entity's detail page (e.g., an event).
+2.  **Initiate File Upload:** Clicks "Attach File."
+3.  **Select File & Metadata:** User selects a file from their device and optionally adds `description`, `visibility`. `file_type` might be auto-detected or selected.
+4.  **Upload File:** Clicks "Upload."
+5.  **API Call:** `POST /api/attachments` (or `POST /api/events/{id}/attachments`). File is sent as multipart/form-data.
+6.  **Backend Processing:**
+    *   Validate file (size, type).
+    *   Store file (e.g., S3, local disk) and get `file_url`.
+    *   Create `attachments` record (`uploader_user_id`, `file_url`, `file_name`, `file_type`, `file_size`, `content_type`, `description`, `visibility`).
+    *   Create record in the relevant join table (e.g., `event_attachments` linking `event_id` and new `attachment_id`).
+    *   Log in `audit_logs`.
+7.  **UI Feedback:** Success message, attachment appears in entity's attachments list.
 
-This process involves uploading a file, storing its metadata and content, and linking it to the appropriate entity. It includes user interaction, backend processing, and database operations.
-
-**Actor:**  
-- `User`: Responsible for uploading files and linking them to entities.
-
-**Preconditions:**  
-1. User is authenticated and authorized to attach files.  
-2. Target entity (event, institution, or resource) exists in the system.  
-
-**Postconditions:**  
-1. File is successfully uploaded and stored in the system.  
-2. File is linked to the specified entity and accessible through the system.
-
----
-
-### **Key Workflow Actions**
-
-#### **1. Access Attach File Form**
-The user begins by navigating to the appropriate section of the platform and opening the "Attach File" form.
-
-##### **Steps:**
-1. **Navigate to Entity**: User accesses the relevant entity (e.g., event, institution, or resource) they want to attach the file to.
-2. **Open Attach File Form**: User clicks "Attach File," and the system displays the file upload interface.
-
----
-
-#### **2. Upload File**
-The user selects and uploads the file through the provided interface.
-
-##### **Form Fields:**
-1. **File**: User selects the file to upload from their local device.
-2. **Metadata**: Optional details about the file, such as a description or tags.
-
-##### **Steps:**
-1. **Select File**: User chooses the file and enters metadata (if required).
-2. **Submit File**: User clicks "Upload," and the frontend sends the file data to the backend (`POST /api/attachments`).
-
----
-
-#### **3. Backend Processing**
-The backend handles the file upload and linking process.
-
-##### **Steps:**
-1. **Validate File**: Ensures the file meets system requirements (e.g., size, type).
-2. **Store File**: Saves the file content in the storage system and metadata in the `attachments` table.
-3. **Link File to Entity**: Creates a record in the appropriate linking table (e.g., `event_attachments`, `institution_attachments`) to associate the file with the target entity.
-
----
-
-#### **4. View Confirmation**
-The system provides feedback to the user, confirming the file upload and its successful linkage.
-
-##### **Feedback:**
-- **Success**: The backend responds with `201 Created`, returning the file URL and confirmation. The UI updates to display the file details.
-- **Error**: If validation or system issues occur, the system displays an alert with actionable instructions.
-
----
-
-### **Improved Workflow Diagram**
-
+### **Workflow Diagram: Attach File**
 ```mermaid
 sequenceDiagram
-    participant User as File Uploader
-    participant UI as User Interface
-    participant API as Backend API
-    participant DB as Database
+    participant User
+    participant UI
+    participant API
+    participant FileStorage
+    participant DB
 
-    %% Opening the Form
-    User->>UI: Open "Attach File" form
-    UI->>User: Display file upload interface
-
-    %% Uploading File
-    User->>UI: Select file and enter metadata
-    UI->>API: Send API request with file data and metadata
-    API->>DB: Save file content and metadata in attachments table
-    API->>DB: Link file to entity in event_attachments, institution_attachments, or resource_attachments table
-
-    %% Feedback and Confirmation
-    API->>UI: Return confirmation and file URL
-    UI->>User: Display file details, including URL and metadata
+    User->>UI: On Entity Page, Click 'Attach File'
+    UI->>User: Display File Upload Dialog
+    User->>UI: Select file, add description/visibility, Click 'Upload'
+    UI->>API: POST /api/attachments (multipart/form-data with file & metadata)
+    API->>FileStorage: Store file
+    FileStorage->>API: Return file_url / storage path
+    API->>DB: Validate metadata
+    DB->>API: Validation OK
+    API->>DB: Create 'attachments' record (with file_url, uploader_id, etc.)
+    API->>DB: Create join table record (e.g., 'event_attachments')
+    API->>DB: Log in 'audit_logs'
+    DB->>API: Records created
+    API->>UI: Success response (201 Created) with attachment details
+    UI->>User: Display 'Success', Attachment listed on entity page
 ```
 
 ---
 
-### **Developer Notes**
+## 🛠 General Notes for All Flows
 
-#### **Validation Rules**
-- **File Size**: Must not exceed the maximum allowed size (e.g., 10 MB).
-- **File Type**: Restricted to supported formats (e.g., PDF, JPEG, PNG).
-- **Entity Linkage**: Ensure the target entity exists and the user has permissions to modify it.
-
-#### **Audit Logging**
-All file uploads should be logged in the `audit_logs` table, including:
-- **User ID**: The user who uploaded the file.
-- **Timestamp**: When the file was uploaded.
-- **Entity ID**: The entity the file was linked to.
-- **File Metadata**: Summary of the file details.
-
-#### **Error Handling**
-- **Frontend Validation**: Prevents submission of unsupported file types or oversized files.
-- **Backend Validation**: Ensures data consistency and adherence to database rules.
-- **Fallback Messaging**: Guides users to retry or correct errors during upload.
-
-#### **Future Enhancements**
-- **Preview Files**: Allow users to preview uploaded files directly in the platform.
-- **Bulk Upload**: Enable uploading and linking multiple files at once.
-- **Version History**: Track changes or updates to attached files.
-
----
-
-### **Key Takeaways**
-- **Seamless Integration**: The workflow ensures files are uploaded and linked efficiently.
-- **Robust Validation**: Protects against unsupported files and ensures accurate metadata.
-- **Accountability**: Audit logs provide traceability for all file uploads and linkage actions.
-
-This workflow supports efficient documentation and enhances coordination during emergency operations by enabling users to attach relevant files to entities.
-
----
-
-
-
-## 🛠 Notes
-
-- **Real-Time Updates:** All flows leverage real-time updates with Hotwire (Turbo Streams) to reflect changes instantly.
-- **Error Handling:** Ensure each flow includes fallback mechanisms for common errors, such as invalid inputs or network issues.
-- **Data Privacy:** Visibility settings (`public`, `private`, `restricted`) control access to sensitive data, ensuring compliance with operational requirements.
+*   **Real-Time Updates:** Where appropriate (especially for event and resource management), these flows should leverage real-time updates (e.g., via ActionCable and Turbo Streams) to ensure all relevant users see changes instantly.
+*   **Error Handling:** Each API endpoint should robustly handle potential errors (validation, authorization, server errors) and return appropriate HTTP status codes and error messages to the client for user-friendly display.
+*   **Data Privacy & Visibility:** The `Visibility` enum on tables like `notes` and `attachments` is critical. Backend logic must enforce these visibility rules based on the requesting user's role and institutional affiliations.
+*   **Idempotency:** For operations that might be retried (e.g., due to network issues), consider idempotency mechanisms where applicable.
+*   **API Versioning:** While not detailed here, for a production system, API versioning should be considered.
 
 ---
 
