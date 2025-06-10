@@ -19,7 +19,7 @@ If you encounter issues or need assistance, please reach out via:
 ---
 
 ## 📝 **License**
-This documentation and the StateForce platform are licensed under the [MIT License](https://github.com/martinmendozadev/StateForce/blob/main/LICENSE).
+This documentation and the StateForce platform are licensed under the [Apache License 2.0](https://github.com/martinmendozadev/StateForce/blob/main/LICENSE).
 
 ---
 
