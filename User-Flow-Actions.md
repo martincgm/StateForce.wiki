@@ -1,349 +1,512 @@
 # 🚀 StateForce User Flow Actions
 
-This page provides detailed diagrams for specific user actions within the **StateForce** platform. These actions represent critical workflows such as creating events, registering institutions, managing resources, and handling patients. Each diagram illustrates the steps involved, from user interaction to API calls and database updates, including happy paths and error scenarios.
-
+This page provides detailed diagrams for specific user actions within the **StateForce** platform. These actions represent critical workflows such as creating events, registering institutions, managing resources, handling patients, and more. Each diagram illustrates the steps involved, from user interaction to API calls and database updates, including happy paths and error scenarios, all aligned with the current database schema.
 
 ## **Core Concepts for Developers**
 
 Before diving into the specific action flows, it's important to understand the guiding principles derived from the operational context of StateForce and its Entity-Relationship Diagram (ERD):
 
-### 🧑‍💻 **Key Operational Concepts**
+### 🧑‍💻 **Key Operational Concepts Based on Schema**
 
-1.  **Central Coordination (`CRUM` Focus):** Users with roles such as `Dispatcher` or `Manager`, often operating within a `coordination_center` (a type of `institution`), are central to orchestrating emergency responses. Their actions drive event management and resource allocation.
-2.  **Patient-Centric Workflow:** The system is designed to track a patient's journey comprehensively. Tables like `patients` (if it were present, or implied by event details), `patient_vitals` (if present), and `patient_transfers` (if present) would be pivotal. In the current schema, event details and resource assignments indirectly manage patient care.
-3.  **Communication Logging:** The `communications_log` table is crucial for maintaining an auditable record of significant communications (e.g., radio, phone calls) related to events, ensuring transparency and accountability.
-4.  **Resource Management:** The `resources` table, with its `status` and `available_units` fields, is key for dispatchers and managers making informed decisions about resource assignment during events.
-5.  **Institutional Hierarchy:** Institutions (`institutions` table) can have parent-child relationships, allowing for structured organization of emergency services (e.g., a regional hospital overseeing smaller clinics or rescue bases).
-6.  **Role-Based Access Control (RBAC):** User actions are governed by their assigned roles (`users.role` or `user_institutions.role`) and permissions, typically enforced by a system like Pundit.
+1.  **Central Coordination (`CRUM` Focus):** Users with roles like `Dispatcher` or `Manager` (`users.role`), often operating within a `coordination_center` (a type of `institution`), are central to orchestrating emergency responses. Their actions drive event management (`events` table) and resource allocation (`resources`, `event_resources`).
+2.  **Comprehensive Patient Management:** The system features dedicated tables for detailed patient tracking:
+    *   `patients`: Core patient information linked to an `event_id`.
+    *   `patient_vitals`: Time-series data for vital signs, recorded by a `user_id`.
+    *   `patient_transfers`: Manages the movement of patients between locations, involving `events`, `institutions`, `resources`, and `users`.
+3.  **Detailed Resource Management:**
+    *   `resources`: Tracks individual resources, their `status`, `available_units`, `total_units`, and association with an `institution_id` and `resource_type_id`.
+    *   `resource_types` and `resource_categories`: Provide a hierarchical classification for resources.
+4.  **Institutional Hierarchy and Specialization:**
+    *   `institutions`: Can have `parent_institution_id` for hierarchy and a `director_in_charge_id`.
+    *   `medical_centers` and `base_rescues`: Specialized institution types with specific attributes (e.g., `level`, `operating_rooms`, coverage) and relationships (e.g., `medical_center_bed_types`, `medical_center_specialty_types`).
+5.  **User Roles, Skills, and Associations:**
+    *   `user_institutions`: Links users to institutions with a specific `role` and `position`.
+    *   `user_skills`: Associates users with `specialty_types`, including proficiency and expiry.
+    *   `user_callsigns`: Manages user-specific callsigns within institutions.
+6.  **Granular Note-Taking:** The `notes` table, along with numerous join tables (e.g., `event_notes`, `patient_notes`, `institution_notes`), allows for contextual note attachment across various entities, with `visibility` controls.
+7.  **Attachments:** The `attachments` table and its associated join tables (e.g., `event_attachments`, `resource_attachments`) enable file uploads linked to different entities.
+8.  **Auditing:** The `audit_logs` table tracks `created`, `updated`, `deleted` actions on entities.
+9.  **Location Awareness:** The `locations` table is central for geolocating `institutions`, `events`, `resources`, etc.
+10. **Contact Management:** `contacts` can be linked to `institutions` (`institution_contacts`) and `users` (`user_contacts`), with associated `phone_numbers`.
 
 ---
 
-## **1. 🏢 Registering a New Institution**
+## **1. 🏢 Registering a New Institution (Including Specialized Types)**
 
 ### **Overview**
-Authorized users, such as `Superadmins` or `Admins` (with appropriate permissions for their scope), can add new institutions to the StateForce system. These institutions can include hospitals, rescue bases (`base_rescues`), medical centers (`medical_centers`), coordination centers, or other emergency-related facilities. This workflow ensures that institutions are properly registered, geolocated, and integrated into the system for resource management and operational coordination.
+Authorized users (`Superadmin`, `Admin`) register new institutions. This flow covers general institutions and specialized types like `Medical Centers` and `Base Rescues`, including their specific attributes and related records (e.g., `medical_center_bed_types`).
 
 ### **Detailed Description**
-This flow describes the step-by-step process for registering a new institution. It includes adding essential details (e.g., name, location, sector type, parent institution if applicable), handling data validations, processing the creation in the backend, and providing user feedback.
+This process includes defining core institutional details, location, hierarchy (`parent_institution_id`), director (`director_in_charge_id`), and specific attributes if it's a `medical_center` (e.g., `level`, operating rooms, initial bed types via `medical_center_bed_types`) or a `base_rescue` (e.g., coverage).
 
 **Actor:** `Superadmin` or `Admin`
-**Preconditions:**
-1.  User is authenticated and possesses the necessary authorization (e.g., `superadmin` role or `admin` role with privileges to manage institutions).
-2.  User has access to the "Institutions Management" section or dashboard.
-
+**Preconditions:** User is authenticated and authorized. Access to "Institutions Management".
 **Postconditions:**
-1.  A new institution record is successfully created in the `institutions` table (and potentially `medical_centers` or `base_rescues` if it's a specialized type).
-2.  The new institution is visible in relevant dashboards or lists.
-3.  An entry is created in the `audit_logs` table recording the creation of the institution.
+1.  New record in `institutions`.
+2.  If applicable, new record in `medical_centers` (and associated `medical_center_bed_types`) or `base_rescues`.
+3.  Institution linked to `locations`.
+4.  `audit_logs` entry.
 
-### **Key Steps in the Workflow**
+### **Key Steps**
+1.  Access Institutions Management, click "Add New Institution."
+2.  System displays form:
+    *   General: `name`, `callsign`, `sector_type`, `description`, `location_id` (select/create), `parent_institution_id` (optional), `director_in_charge_id` (optional).
+    *   Type Selector: Choose "General", "Medical Center", or "Base Rescue".
+    *   If Medical Center: `level`, `operating_rooms`, `internal_pharmacy_available`, etc. Section to define initial `medical_center_bed_types` (bed_type, total, available).
+    *   If Base Rescue: coverage, `triage_status`.
+3.  User fills form. Client-side validation.
+4.  User clicks "Save."
+5.  API Call: `POST /api/institutions` (payload includes type and specific fields).
+6.  Backend:
+    *   Auth & Authorize.
+    *   Validate data (unique `name`, `callsign` if provided, valid IDs, enum values).
+    *   DB Transaction:
+        *   Create `institutions` record.
+        *   If Medical Center: Create `medical_centers` record, loop through bed type data to create `medical_center_bed_types` records.
+        *   If Base Rescue: Create `base_rescues` record.
+        *   Create `audit_logs` entry.
+7.  Response:
+    *   Success (201): UI success message, update list.
+    *   Error (422, 409, 400): UI shows specific errors (e.g., "Callsign already in use," "Invalid parent institution," "Bed type configuration error").
 
-1.  **Access Institutions Management:** The user navigates to the "Institutions Management" section.
-2.  **Initiate New Institution Creation:** The user clicks an "Add New Institution" (or similar) button.
-3.  **Display Registration Form:** The system presents the "Create Institution" form. Key fields include:
-    *   `name`: Unique name for the institution.
-    *   `callsign`: Optional callsign.
-    *   `sector_type`: (e.g., public, `private`) from `SectorType` enum.
-    *   `description`: Textual description.
-    *   `location_id`: Selected via a map interface or by choosing an existing location from the `locations` table.
-    *   `parent_institution_id`: Optional, for hierarchical relationships (references `institutions.id`).
-    *   *Specific fields if creating a `medical_center` or `base_rescue` (e.g., `level`, `total_beds` for medical centers).*
-4.  **Fill Form Details:** The user enters the required information. Client-side validation provides immediate feedback on format or missing required fields.
-5.  **Submit Form:** The user clicks "Save" or "Create Institution."
-6.  **Client-Side Validation & UI Feedback:** The system performs final client-side checks. A loading indicator may appear, and the submit button might be disabled to prevent multiple submissions.
-7.  **API Call:** The frontend sends a `POST` request to an endpoint like `/api/institutions` with the form data.
-8.  **Backend Processing:**
-    *   **Authentication & Authorization:** Verifies the user's identity and permissions.
-    *   **Server-Side Validation:** Validates data uniqueness (e.g., `institutions.name`), existence of foreign keys (e.g., `location_id`), and adherence to enum values.
-    *   **Database Operations:**
-        *   Creates a new record in the `institutions` table.
-        *   If applicable, creates related records (e.g., in `medical_centers` or `base_rescues`).
-        *   Creates an entry in the `audit_logs` table.
-9.  **Handle Backend Response:**
-    *   **Success (`201 Created`):** The API returns a success response. The UI displays a success message (e.g., toast notification), closes the form, and updates the institutions list/dashboard.
-    *   **Validation Error (`422 Unprocessable Entity`):** The API returns error details. The UI displays specific error messages next to the problematic form fields.
-    *   **Authorization Error (`403 Forbidden`):** If permissions are insufficient.
-    *   **Server Error (`500 Internal Server Error`):** The UI displays a generic error message.
-10. **Cancellation:** The user can click "Cancel" at any point before final submission to discard changes and return to the previous view.
-
-### **Workflow Diagram: Registering a New Institution**
+### **Workflow Diagram: Registering Institution**
 ```mermaid
 flowchart TD
     A["Start: User accesses Institutions Management"] --> B["User clicks 'Add New Institution'"];
-    B --> C["System displays 'Create Institution' form"];
-
-    C --> D["User fills in Institution Details (name, sector, location, etc.)"];
+    B --> C["System displays 'Create Institution' form with type selector (General, Medical Center, Base Rescue)"];
+    C --> D["User selects type and fills details (name, callsign, location, parent_id, director_id, type-specific fields like beds for MC)"];
     D --> E{"Client-Side Validation"};
-    E -- Invalid --> F["Highlight errors on form"];
+    E -- Invalid --> F["UI: Highlight errors"];
     F --> D;
     E -- Valid --> G["User clicks 'Save'"];
-    G --> H["Display loading spinner, disable 'Save' button"];
+    G --> H["API Call: POST /api/institutions with all data"];
+    H --> I["Backend: Authenticate & Authorize"];
+    I -- Unauthorized --> I_Err["API 403"];
+    I_Err --> I_Msg["UI: Permission Denied"];
+    I_Msg --> C;
 
-    H --> I["API Call: POST /api/institutions with form data"];
-    I --> J["Backend: Authenticate & Authorize User"];
-    J --> K{"Backend: Server-Side Validation (unique name, valid location, etc.)"};
-    K -- Invalid --> L["API responds 422 Unprocessable Entity with error details"];
-    L --> M["UI displays specific errors on form"];
-    M --> D;
-    K -- Valid --> N["Backend: Create record in 'institutions' table"];
-    N --> O["Backend: Create related records (e.g., medical_centers) if applicable"];
-    O --> P["Backend: Create record in 'audit_logs' table"];
-    P --> Q["API responds 201 Created"];
-    Q --> R["UI displays 'Success' notification, closes form"];
-    R --> S["New Institution appears in Institutions Dashboard/List"];
-    S --> Z["End"];
+    I -- Authorized --> J{"Backend: Validate General & Type-Specific Data (unique name, callsign, valid IDs, bed config for MC)"};
+    J -- Invalid --> K["API 422/400/409 (e.g., 'Callsign exists', 'Invalid bed count')"];
+    K --> L["UI: Display specific errors on form"];
+    L --> D;
 
-    J -- Unauthorized --> J_AuthFail["API responds 403 Forbidden"];
-    J_AuthFail --> J_AuthMsg["UI displays 'Permission Denied' message"];
-    J_AuthMsg --> C;
+    J -- Valid --> M["Backend: DB Transaction Start"];
+    M --> N["Create 'institutions' record"];
+    N --> O{Is it a Medical Center?};
+    O -- Yes --> P["Create 'medical_centers' record"];
+    P --> P1["Create 'medical_center_bed_types' records"];
+    P1 --> Q;
+    O -- No --> O1{Is it a Base Rescue?};
+    O1 -- Yes --> R["Create 'base_rescues' record"];
+    R --> Q;
+    O1 -- No --> Q;
 
-    P -- DB Error --> P_DBFail["API responds 500 Internal Server Error"];
-    P_DBFail --> P_DBMsg["UI displays 'Unexpected error. Please try again.'"];
-    P_DBMsg --> G;
-
-    C --> Cancel["User clicks 'Cancel'"];
-    Cancel --> A;
+    Q["Backend: Create 'audit_logs' entry"] --> S["Backend: DB Transaction Commit"];
+    S -- Success --> T["API responds 201 Created"];
+    T --> U["UI: Success message, new institution in list"];
+    U --> Z["End"];
+    S -- DB Error --> S_Err["API 500"];
+    S_Err --> S_Msg["UI: Unexpected error"];
+    S_Msg --> G;
 ```
-
-### **Additional Information for Developers**
-
-*   **Transaction Management:** Backend operations involving multiple table inserts (e.g., `institutions` and `medical_centers`) should be wrapped in a database transaction to ensure atomicity.
-*   **Location Handling:** Consider allowing creation of a new `locations` record directly from the institution form if an existing one isn't suitable, or a robust search/selection mechanism for existing locations.
-*   **Specialized Institution Types:** If creating a `medical_center` or `base_rescue`, the API endpoint might be more specific (e.g., `/api/medical-centers`) or the main `/api/institutions` endpoint might accept a `type` parameter to handle the creation of specialized records.
 
 ---
 
 ## **2. 🚨 Creating a New Event**
 
 ### **Overview**
-Event creation is a fundamental workflow, typically performed by `Dispatchers` or `Managers` at a coordination center. It involves logging an incoming emergency report (e.g., from a phone call, radio transmission) into the StateForce system. This ensures emergencies are accurately recorded, geolocated, prioritized, and tracked for effective resource allocation and response coordination.
+`Dispatchers` or `Managers` create new events based on incoming reports. This involves capturing essential details, location, priority, and an optional unique `event_code`.
 
 ### **Detailed Description**
-This flow details the process of creating a new event, from receiving an external report to successfully logging it in the system. It covers data entry, validation, backend processing, and user feedback.
-
+(Largely similar to previous, but emphasizing `event_code` and schema fields)
 **Actor:** `Dispatcher` or `Manager`
-**Preconditions:**
-1.  User is authenticated and authorized to create events.
-2.  An external report of an incident has been received.
-
+**Preconditions:** Authenticated, authorized. External report received.
 **Postconditions:**
-1.  A new event record is created in the `events` table.
-2.  The new event is visible on the "Event Dashboard" or relevant operational views.
-3.  An entry is created in `audit_logs`.
-4.  Optionally, an initial entry might be made in `communications_log` if the report itself is considered a significant communication.
+1.  New `events` record.
+2.  Visible on Event Dashboard.
+3.  `audit_logs` entry.
 
-### **Key Steps in the Workflow**
-
-1.  **Receive External Report:** Dispatcher receives information about an incident.
-2.  **Access Event Creation Interface:** Dispatcher navigates to the "Event Dashboard" and clicks "Create New Event."
-3.  **Display Event Form:** The system presents the "Create Event" form. Key fields include:
-    *   `event_type`: (e.g., `medical_emergency`, `fire_incident`) from `EventCategory` enum.
-    *   `location_id`: Selected via map or address input (linked to `locations` table).
-    *   `reported_time`: Defaults to `now()`, can be adjusted.
-    *   `description`: Detailed text about the incident.
-    *   `priority_level`: (e.g., `critical`, `high`) from `PriorityLevel` enum.
-    *   `triage_status`: Initial assessment (e.g., `unknown`, `red`) from `TriageStatus` enum.
-    *   `people_affected`: Estimated number.
-    *   `reported_by_text`: Free-text field for who reported the event.
-4.  **Fill Event Form:** Dispatcher enters incident details. Client-side validation provides immediate feedback.
-5.  **Submit Event:** Dispatcher clicks "Create Event" or "Save."
-6.  **Client-Side Validation & UI Feedback:** Final client-side checks. Loading indicator may appear.
-7.  **API Call:** Frontend sends `POST /api/events` with form data.
-8.  **Backend Processing:**
-    *   Authentication & Authorization.
-    *   Server-Side Validation (e.g., valid `location_id`, enum values).
-    *   Database Operations:
-        *   Creates a new record in the `events` table.
-        *   Creates an entry in `audit_logs`.
-        *   (Optional) Creates an entry in `communications_log`.
-9.  **Handle Backend Response:**
-    *   **Success (`201 Created`):** API returns success. UI shows success message, may redirect to the new event's detail page or update the event dashboard.
-    *   **Validation Error (`422 Unprocessable Entity`):** UI displays specific errors.
-    *   **Server Error (`500 Internal Server Error`):** UI displays generic error.
-10. **Cancellation:** User can cancel before final submission.
+### **Key Steps**
+1.  Receive report, navigate to "Create New Event."
+2.  Form displayed: `event_type`, `location_id`, `reported_time`, `description`, `priority_level`, `triage_status`, `people_affected`, `reported_by_text`, `event_code` (optional, system may suggest/validate uniqueness).
+3.  Fill form. Client-side validation.
+4.  Submit.
+5.  API Call: `POST /api/events`.
+6.  Backend:
+    *   Auth & Authorize.
+    *   Validate (valid `location_id`, enums, unique `event_code` if provided and required to be unique).
+    *   Create `events` record.
+    *   Create `audit_logs` entry.
+7.  Response: Success (201) or Error (422 for validation, 409 for duplicate `event_code`).
 
 ### **Workflow Diagram: Creating a New Event**
 ```mermaid
 flowchart TD
-    A["Start: Dispatcher receives emergency report"] --> B["Dispatcher navigates to Event Dashboard"];
-    B --> C["User clicks 'Create New Event'"];
-    C --> D["System displays 'Create Event' form"];
+    A["Start: Dispatcher receives report"] --> B["Navigates to Event Dashboard, clicks 'Create New Event'"];
+    B --> C["System displays 'Create Event' form"];
+    C --> D["Dispatcher fills details (type, location, priority, description, event_code, etc.)"];
+    D --> E{"Client-Side Validation"};
+    E -- Invalid --> F["UI: Highlight errors"];
+    F --> D;
+    E -- Valid --> G["User clicks 'Create Event'"];
+    G --> H["API Call: POST /api/events"];
+    H --> I["Backend: Authenticate & Authorize"];
+    I -- Unauthorized --> I_Err["API 403"];
+    I_Err --> I_Msg["UI: Permission Denied"];
+    I_Msg --> C;
 
-    D --> E["Dispatcher fills in event details (type, location, priority, description, etc.)"];
-    E --> F{"Client-Side Validation"};
-    F -- Invalid --> G["Highlight errors on form"];
-    G --> E;
-    F -- Valid --> H["User clicks 'Create Event'"];
-    H --> I["Display loading spinner, disable 'Create Event' button"];
+    I -- Authorized --> J{"Backend: Validate Data (location_id, enums, unique event_code if provided)"};
+    J -- "Invalid (e.g., location not found, event_code duplicate)" --> K["API 422/400/409"];
+    K --> L["UI: Display specific errors (e.g., 'Event Code already exists')"];
+    L --> D;
 
-    I --> J["API Call: POST /api/events with form data"];
-    J --> K["Backend: Authenticate & Authorize User"];
-    K --> L{"Backend: Server-Side Validation (valid location, enums, etc.)"};
-    L -- Invalid --> M["API responds 422 Unprocessable Entity with error details"];
-    M --> N["UI displays specific errors on form"];
-    N --> E;
-    L -- Valid --> O["Backend: Create record in 'events' table"];
-    O --> P["Backend: Create record in 'audit_logs' table"];
-    P --> Q["Backend: (Optional) Create record in 'communications_log' table"];
-    Q --> R["API responds 201 Created"];
-    R --> S["UI displays 'Success' notification, redirects to Event Details or updates dashboard"];
-    S --> T["New Event is visible"];
-    T --> Z["End"];
-
-    K -- Unauthorized --> K_AuthFail["API responds 403 Forbidden"];
-    K_AuthFail --> K_AuthMsg["UI displays 'Permission Denied' message"];
-    K_AuthMsg --> D;
-
-    Q -- DB Error --> Q_DBFail["API responds 500 Internal Server Error"];
-    Q_DBFail --> Q_DBMsg["UI displays 'Unexpected error. Please try again.'"];
-    Q_DBMsg --> H;
-
-    D --> Cancel["User clicks 'Cancel'"];
-    Cancel --> B;
+    J -- Valid --> M["Backend: Create 'events' record"];
+    M --> N["Backend: Create 'audit_logs' entry"];
+    N -- Success --> O["API responds 201 Created"];
+    O --> P["UI: Success, new event on dashboard/details page"];
+    P --> Z["End"];
+    N -- DB Error --> N_Err["API 500"];
+    N_Err --> N_Msg["UI: Unexpected error"];
+    N_Msg --> G;
 ```
 
 ---
 
-## **3. 🚒  Managing an Active Event**
+## **3. 🔧 Managing Resources (CRUD, Types, Categories)**
 
 ### **Overview**
-Once an event is created, `Dispatchers` or `Managers` actively manage it. This involves assigning relevant institutions (e.g., hospitals for patient transport, fire stations for response), allocating resources (personnel, vehicles, equipment), and updating the event's status as it progresses (e.g., from `pending` to `en_route`, `on_scene`, `resolved`, `closed`).
+`Admins` or `Managers` manage the lifecycle of resources, including creating new resource types, categories, and individual resource instances.
 
 ### **Detailed Description**
-This workflow outlines the primary actions taken on an active event's detail page: assigning institutions, assigning resources, and updating event status.
+This involves:
+*   **A. Managing Resource Categories:** CRUD for `resource_categories` (e.g., Vehicles, Equipment, Personnel Types).
+*   **B. Managing Resource Types:** CRUD for `resource_types` (e.g., Ambulance, Fire Truck, Paramedic), linking them to a `resource_category_id`.
+*   **C. Managing Resources:** CRUD for `resources` instances (e.g., Ambulance A-101). This includes `name`, `description`, `total_units`, `available_units`, `status`, `institution_id`, `resource_type_id`, `location_id` (optional), `icon_id` (optional).
+
+**Actor:** `Admin` or `Manager` (with appropriate permissions)
+**Preconditions:** User authenticated and authorized.
+**Postconditions:** Records created/updated/deleted in `resource_categories`, `resource_types`, `resources`. `audit_logs` entries.
+
+### **Workflow Diagram: Managing Resources (Focus on Resource Instance CRUD)**
+```mermaid
+flowchart TD
+    subgraph ManageResourceCategoriesAndTypes ["Separate Flows: Manage Resource Categories & Types (Simpler CRUD)"]
+        direction LR
+        RC1["Admin accesses Resource Categories/Types UI"] --> RC2["Performs CRUD operations (Create, Read, Update, Delete)"]
+        RC2 --> RC3["API calls like POST/GET/PUT/DELETE /api/resource-categories or /api/resource-types"]
+        RC3 --> RC4["Backend validates, updates DB, logs audit"]
+        RC4 --> RC5["UI reflects changes"]
+    end
+
+    A["Start: User accesses Resource Management (Instances)"] --> B{"Choose Action: Create/Update/View Resource"};
+
+    B -- "Create New Resource" --> C_New["User clicks 'Add New Resource'"];
+    C_New --> C_Form["UI: Displays 'Create Resource' form (name, desc, total_units, institution_id, resource_type_id, location_id, icon_id, status)"];
+    C_Form --> C_Fill["User fills form"];
+    C_Fill --> C_Validate{"Client-Side Validation"};
+    C_Validate -- Invalid --> C_Err_UI["UI: Highlight errors"];
+    C_Err_UI --> C_Fill;
+    C_Validate -- Valid --> C_Save["User clicks 'Save'"];
+    C_Save --> C_API["API: POST /api/resources"];
+    C_API --> C_Backend{"Backend: Auth, Validate (IDs exist, units logic), Create 'resources' record, Log 'audit_logs'"};
+    C_Backend -- Success --> C_Success["API 201, UI: Success, resource in list"];
+    C_Success --> A;
+    C_Backend -- "Validation Error (e.g., type_id invalid, institution_id invalid)" --> C_Err_Val["API 422/400"];
+    C_Err_Val --> C_Msg_Val["UI: Specific error on form"];
+    C_Msg_Val --> C_Fill;
+    C_Backend -- "Server Error" --> C_Err_Server["API 500, UI: Generic error"];
+    C_Err_Server --> C_Save;
+
+    B -- "Update Existing Resource" --> U_Select["User selects resource, clicks 'Edit'"];
+    U_Select --> U_Form["UI: Displays 'Edit Resource' form (pre-filled)"];
+    U_Form --> U_Fill["User modifies form"];
+    U_Fill --> U_Validate{"Client-Side Validation"};
+    U_Validate -- Invalid --> U_Err_UI["UI: Highlight errors"];
+    U_Err_UI --> U_Fill;
+    U_Validate -- Valid --> U_Save["User clicks 'Update'"];
+    U_Save --> U_API["API: PUT /api/resources/{id}"];
+    U_API --> U_Backend{"Backend: Auth, Validate, Update 'resources' record, Log 'audit_logs'"};
+    U_Backend -- Success --> U_Success["API 200, UI: Success, list updated"];
+    U_Success --> A;
+    U_Backend -- "Error" --> U_Err_Server["API 422/400/404/500, UI: Error message"];
+    U_Err_Server --> U_Fill;
+    
+    B -- "View Resource Details" --> V_Details["UI: Displays resource details"];
+    V_Details --> A;
+```
+
+---
+
+## **4. 🚒 Managing an Active Event (Assigning Resources/Institutions)**
+
+### **Overview**
+`Dispatchers` or `Managers` assign institutions (`event_institutions`) and resources (`event_resources`) to an active event. This includes specifying `quantity_assigned` for resources and noting the `assigned_by_user_id`.
+
+### **Detailed Description**
+(Largely similar to previous, but with schema-specific fields like `assigned_by_user_id` and `quantity_assigned`)
 
 **Actor:** `Dispatcher` or `Manager`
-**Preconditions:**
-1.  An event exists in the system (e.g., `status: 'pending'` or `status: 'active'`).
-2.  User is authenticated and authorized to manage events.
-3.  Available institutions and resources exist in the system.
+**Preconditions:** Event exists. User authenticated. Available institutions/resources.
+**Postconditions:** Records in `event_institutions` / `event_resources`. `resources.available_units` updated. `audit_logs`.
 
-**Postconditions:**
-1.  Selected institutions are linked to the event via `event_institutions`.
-2.  Selected resources are assigned to the event via `event_resources`, and their `available_units` and `status` in the `resources` table are updated.
-3.  The event's `status` in the `events` table is updated.
-4.  All actions are recorded in `audit_logs`.
-
-### **Key Workflow Actions**
-
-#### **A. Assigning Institutions to an Event**
-1.  **Access Event Details:** User is viewing the detail page of an active event.
-2.  **Initiate Institution Assignment:** User clicks "Assign Institution."
-3.  **Select Institutions:** UI presents a list/search/map to select one or more relevant institutions (from `institutions` table).
-4.  **Confirm Assignment:** User confirms selections.
-5.  **API Call:** `POST /api/events/{event_id}/institutions` with selected institution IDs.
-6.  **Backend Processing:**
-    *   Validate event and institution IDs.
-    *   Create records in `event_institutions`.
-    *   Log in `audit_logs`.
-7.  **UI Feedback:** Success message; assigned institutions list updates on event page.
-
-#### **B. Assigning Resources to an Event**
-1.  **Access Event Details:** User is viewing the event detail page.
-2.  **Initiate Resource Assignment:** User clicks "Assign Resource."
-3.  **Select Resources:** UI presents a list/search of available resources (from `resources` table), allowing selection and quantity specification.
-4.  **Confirm Assignment:** User confirms.
-5.  **API Call:** `POST /api/events/{event_id}/resources` with selected resource IDs and quantities.
-6.  **Backend Processing:**
-    *   Validate event, resource IDs, and available quantity.
-    *   Create records in `event_resources`.
-    *   Update `resources.available_units` and `resources.status` (e.g., to `assigned`).
-    *   Log in `audit_logs`.
-7.  **UI Feedback:** Success message; assigned resources list updates; resource availability reflects changes.
-
-#### **C. Updating Event Status**
-1.  **Access Event Details:** User is viewing the event detail page.
-2.  **Initiate Status Update:** User clicks "Update Status" or selects a new status from a dropdown.
-3.  **Select New Status:** User chooses a new status from the `EventStatus` enum (e.g., `en_route`, `resolved`).
-4.  **Confirm Update:** User confirms.
-5.  **API Call:** `PUT /api/events/{event_id}` or `PATCH /api/events/{event_id}/status` with the new status.
-6.  **Backend Processing:**
-    *   Validate event ID and new status.
-    *   Update `events.status` (and `events.ended_at` if status is `resolved` or `closed`).
-    *   Log in `audit_logs`.
-7.  **UI Feedback:** Success message; event status display updates.
-
-### **Workflow Diagram: Managing an Active Event**
+### **Workflow Diagram: Managing an Active Event (Assignments)**
 ```mermaid
 flowchart TD
     A["Start: User on Event Detail page (Event ID: {id})"] --> B{"Choose Action"};
 
     B -- "Assign Institutions" --> B1_Init["User clicks 'Assign Institution'"];
-    B1_Init --> B1_Select["UI: Select Institutions (from 'institutions' table)"];
-    B1_Select --> B1_Confirm["User confirms selection"];
+    B1_Init --> B1_Select["UI: Select Institutions"];
+    B1_Select --> B1_Confirm["User confirms"];
     B1_Confirm --> B1_APICall["API: POST /api/events/{id}/institutions"];
-    B1_APICall --> B1_Backend{"Backend: Validate, Create 'event_institutions', Log 'audit_logs'"};
-    B1_Backend -- Success --> B1_UIUpdate["UI: Success, Update assigned institutions list"];
+    B1_APICall --> B1_Backend{"Backend: Auth, Validate, Create 'event_institutions' (event_id, institution_id, assigned_at), Log 'audit_logs'"};
+    B1_Backend -- Success --> B1_UIUpdate["UI: Success, list updated"];
     B1_UIUpdate --> B;
-    B1_Backend -- Error --> B1_Error["UI: Display error message"];
+    B1_Backend -- "Error (e.g., already assigned, institution invalid)" --> B1_Error["API 4xx/500, UI: Error message"];
     B1_Error --> B1_Select;
 
     B -- "Assign Resources" --> B2_Init["User clicks 'Assign Resource'"];
-    B2_Init --> B2_Select["UI: Select Resources & Quantity (from 'resources' table)"];
-    B2_Select --> B2_Confirm["User confirms selection"];
+    B2_Init --> B2_Select["UI: Select Resources & Specify 'quantity_assigned'"];
+    B2_Select --> B2_Confirm["User confirms"];
     B2_Confirm --> B2_APICall["API: POST /api/events/{id}/resources"];
-    B2_APICall --> B2_Backend{"Backend: Validate, Create 'event_resources', Update 'resources' (status, available_units), Log 'audit_logs'"};
-    B2_Backend -- Success --> B2_UIUpdate["UI: Success, Update assigned resources list, Update resource availability"];
+    B2_APICall --> B2_Backend{"Backend: Auth, Validate (resource available, quantity <= available_units), Create 'event_resources' (event_id, resource_id, quantity_assigned, assigned_by_user_id, assigned_at), Update 'resources.available_units', Log 'audit_logs'"};
+    B2_Backend -- Success --> B2_UIUpdate["UI: Success, list updated, resource availability reflects change"];
     B2_UIUpdate --> B;
-    B2_Backend -- Error --> B2_Error["UI: Display error message (e.g., resource unavailable)"];
+    B2_Backend -- "Error (e.g., resource unavailable, insufficient units)" --> B2_Error["API 4xx/500, UI: Error message"];
     B2_Error --> B2_Select;
 
-    B -- "Update Event Status" --> B3_Init["User clicks 'Update Status' or selects new status"];
-    B3_Init --> B3_Select["UI: Select new EventStatus (e.g., 'resolved')"];
-    B3_Select --> B3_Confirm["User confirms selection"];
+    B -- "Update Event Status" --> B3_Init["User clicks 'Update Status'"];
+    B3_Init --> B3_Select["UI: Select new EventStatus"];
+    B3_Select --> B3_Confirm["User confirms"];
     B3_Confirm --> B3_APICall["API: PUT /api/events/{id} with new status"];
-    B3_APICall --> B3_Backend{"Backend: Validate, Update 'events.status' (and 'ended_at'), Log 'audit_logs'"};
-    B3_Backend -- Success --> B3_UIUpdate["UI: Success, Update event status display"];
+    B3_APICall --> B3_Backend{"Backend: Auth, Validate, Update 'events.status', Log 'audit_logs'"};
+    B3_Backend -- Success --> B3_UIUpdate["UI: Success, status updated"];
     B3_UIUpdate --> B;
-    B3_Backend -- Error --> B3_Error["UI: Display error message"];
+    B3_Backend -- "Error" --> B3_Error["API 4xx/500, UI: Error message"];
     B3_Error --> B3_Select;
 
-    B -- "View Event Details Only" --> Z["End / Continue Monitoring"];
+    B -- "View Details Only" --> Z["End / Continue Monitoring"];
 ```
 
 ---
 
-## **4. 📧 Inviting and Onboarding a New User**
+## **5. 🚑 Registering a Patient to an Event**
 
 ### **Overview**
-This workflow details how an `Admin` (or `Superadmin`) invites a new user to join StateForce and how the invited user completes their onboarding. This process uses the `invites` table to manage invitations and ensures users are correctly associated with an institution and role upon registration.
+Field personnel or dispatchers register patients associated with an event, capturing basic demographic data and initial triage status.
 
 ### **Detailed Description**
+When individuals are identified at an event scene, their details are logged into the `patients` table, linked directly to the `event_id`.
 
-**Part 1: Admin Sends Invitation**
-1.  **Access User Management:** Admin navigates to the user management section.
-2.  **Initiate Invitation:** Admin clicks "Invite New User."
-3.  **Fill Invitation Form:** Admin provides:
-    *   `email`: Email address of the invitee.
-    *   `institution_id`: The primary institution the user will belong to.
-    *   `role`: The role the user will have within that institution (from `Role` enum, e.g., `standard`, `manager`).
-4.  **Send Invite:** Admin submits the form.
-5.  **API Call:** `POST /api/invites` with invitation details.
-6.  **Backend Processing:**
-    *   Validate data (e.g., email format, valid `institution_id`, valid `role`).
-    *   Generate a unique, expiring `token`.
-    *   Create a record in the `invites` table (status `sent`, `token`, `expires_at`, `inviter_id`, `institution_id`, `role`).
-    *   Send an email to the invitee with a registration link containing the token.
-    *   Log in `audit_logs`.
-7.  **UI Feedback:** Admin sees a success message.
+**Actor:** `Paramedic` (Standard User), `Dispatcher`, `Manager`
+**Preconditions:**
+1.  An active `event` exists.
+2.  User is authenticated and authorized.
+3.  Patient information is available.
+**Postconditions:**
+1.  A new record is created in the `patients` table, linked to the `event_id`.
+2.  `audit_logs` entry.
 
-**Part 2: New User Accepts Invitation & Registers**
-1.  **Receive Email:** Invitee receives the invitation email.
-2.  **Click Registration Link:** Invitee clicks the link, which navigates to a registration page on StateForce, passing the `token`.
-3.  **Display Registration Form:** The registration form may pre-fill the email. User needs to provide:
-    *   `first_name`
-    *   `last_name`
-    *   `password` (and confirmation)
-4.  **Submit Registration:** User submits the form.
-5.  **API Call:** `POST /api/users/register` (or similar) with registration details and the `token`.
-6.  **Backend Processing:**
-    *   Validate the `token` from the `invites` table (exists, not expired, status `sent`).
-    *   Validate user input (password strength, etc.).
-    *   Create a new record in the `users` table (set `confirmed` to `true`).
-    *   Create a record in `user_institutions` linking the new user to the `institution_id` and `role` from the `invites` record.
-    *   Update the `invites` record (status `accepted`, `used_at`).
+### **Key Steps**
+1.  User is on the Event Detail page or a dedicated "Add Patient to Event" interface.
+2.  User clicks "Add Patient."
+3.  System displays form for `patients` table: `name`, `age`, `gender`, `triage_status`. `event_id` is pre-filled or selected.
+4.  User fills form. Client-side validation.
+5.  User clicks "Save Patient."
+6.  API Call: `POST /api/events/{event_id}/patients` or `POST /api/patients` (with `event_id` in payload).
+7.  Backend Processing:
+    *   Authenticate & Authorize.
+    *   Validate data (e.g., `age` range, valid `event_id`, enums).
+    *   Create new record in `patients` table.
+    *   Create `audit_logs` entry.
+8.  Handle Backend Response:
+    *   Success (201): UI displays success, patient appears in event's patient list.
+    *   Error (422, 400, 404): UI displays specific errors.
+
+### **Workflow Diagram: Registering a Patient to an Event**
+```mermaid
+flowchart TD
+    A["Start: User on Event Detail page (Event ID: {id})"] --> B["User clicks 'Add Patient'"];
+    B --> C["System displays 'Register Patient' form (name, age, gender, triage_status) with Event ID {id} pre-filled"];
+    C --> D["User fills patient details"];
+    D --> E{"Client-Side Validation (e.g., age 0-125)"};
+    E -- Invalid --> F["UI: Highlight errors on form"];
+    F --> D;
+    E -- Valid --> G["User clicks 'Save Patient'"];
+    G --> H["API Call: POST /api/events/{id}/patients with patient data"];
+    H --> I["Backend: Authenticate & Authorize User"];
+    I -- Unauthorized --> I_Err["API 403"];
+    I_Err --> I_Msg["UI: Permission Denied"];
+    I_Msg --> C;
+
+    I -- Authorized --> J{"Backend: Server-Side Validation (event_id exists, age range, enums)"};
+    J -- Invalid --> K["API responds 422/400/404 with error details"];
+    K --> L["UI: Displays specific errors on form (e.g., 'Event not found', 'Age must be between 0 and 125')"];
+    L --> D;
+
+    J -- Valid --> M["Backend: Create record in 'patients' table (linked to event_id)"];
+    M --> N["Backend: Create record in 'audit_logs' table"];
+    N -- Success --> O["API responds 201 Created"];
+    O --> P["UI: Displays 'Success! Patient registered.' Patient appears in event's patient list."];
+    P --> A; 
+    N -- DB Error --> N_Err["API 500"];
+    N_Err --> N_Msg["UI: Unexpected error registering patient."];
+    N_Msg --> G;
+```
+
+---
+
+## **6. 🩺 Recording Patient Vitals**
+
+### **Overview**
+Authorized medical personnel record vital signs for a registered patient at various intervals.
+
+### **Detailed Description**
+This involves selecting a patient (already linked to an event) and submitting a set of vital signs which are stored in the `patient_vitals` table, including `recorded_at` and `recorded_by_user_id`.
+
+**Actor:** `Paramedic` (Standard User), `Nurse`, `Doctor`
+**Preconditions:**
+1.  Patient exists in `patients` table and is associated with an event.
+2.  User is authenticated and authorized to record vitals.
+**Postconditions:**
+1.  New record(s) in `patient_vitals` table, linked to `patient_id` and `recorded_by_user_id`.
+2.  `audit_logs` entry.
+
+### **Key Steps**
+1.  User navigates to Patient's Detail page (which shows current event context).
+2.  User clicks "Record Vitals."
+3.  System displays form for `patient_vitals`: `blood_pressure_systolic`, `blood_pressure_diastolic`, `heart_rate`, `oxygen_saturation`, `respiratory_rate`, `temperature`, `capillary_blood_glucose`, `glasgow_coma_scale`. `recorded_at` defaults to now. `patient_id` is context, `recorded_by_user_id` is current user.
+4.  User fills form. Client-side validation.
+5.  User clicks "Save Vitals."
+6.  API Call: `POST /api/patients/{patient_id}/vitals`.
+7.  Backend:
+    *   Auth & Authorize.
+    *   Validate data (numeric ranges, `patient_id` exists).
+    *   Create `patient_vitals` record.
+    *   Create `audit_logs` entry.
+8.  Response: Success (201), UI shows new vitals entry in patient's history. Error (422, 404).
+
+### **Workflow Diagram: Recording Patient Vitals**
+```mermaid
+flowchart TD
+    A["Start: User on Patient Detail page (Patient ID: {pid})"] --> B["User clicks 'Record Vitals'"];
+    B --> C["System displays 'Record Vitals' form (BP, HR, SpO2, Temp, etc.)"];
+    C --> D["User enters vital signs data"];
+    D --> E{"Client-Side Validation (e.g., numeric, within reasonable physiological ranges if defined)"};
+    E -- Invalid --> F["UI: Highlight errors"];
+    F --> D;
+    E -- Valid --> G["User clicks 'Save Vitals'"];
+    G --> H["API Call: POST /api/patients/{pid}/vitals with vitals data"];
+    H --> I["Backend: Authenticate & Authorize User"];
+    I -- Unauthorized --> I_Err["API 403"];
+    I_Err --> I_Msg["UI: Permission Denied"];
+    I_Msg --> C;
+
+    I -- Authorized --> J{"Backend: Server-Side Validation (patient_id exists, data types/ranges)"};
+    J -- Invalid --> K["API responds 422/404 with error details"];
+    K --> L["UI: Displays specific errors (e.g., 'Patient not found', 'Invalid temperature value')"];
+    L --> D;
+
+    J -- Valid --> M["Backend: Create record in 'patient_vitals' (linked to patient_id, recorded_by_user_id, recorded_at)"];
+    M --> N["Backend: Create record in 'audit_logs' table"];
+    N -- Success --> O["API responds 201 Created"];
+    O --> P["UI: Displays 'Success! Vitals recorded.' Vitals appear in patient's timeline."];
+    P --> A;
+    N -- DB Error --> N_Err["API 500"];
+    N_Err --> N_Msg["UI: Unexpected error saving vitals."];
+    N_Msg --> G;
+```
+
+---
+
+## **7. 🚗 Requesting and Managing a Patient Transfer**
+
+### **Overview**
+This complex flow covers requesting a patient transfer from an event scene or one facility to another, assigning transport, and tracking its status. It involves `patient_transfers`, `patients`, `events`, `institutions` (destination), `resources` (transport), and `users` (requesting, accepting).
+
+### **Detailed Description**
+A `requesting_user_id` initiates a transfer for a `patient_id` (linked to an `event_id`) to a `destination_institution_id`, assigning a `transport_resource_id`. An `accepted_by_user_id` (likely at the destination or CRUM) confirms. Status updates track progress.
+
+**Actor:** `Dispatcher`, `Paramedic`, `Manager`
+**Preconditions:** Patient registered. Event active. Destination and transport resource identified.
+**Postconditions:**
+1.  `patient_transfers` record created/updated.
+2.  `resources.status` of transport may change.
+3.  `audit_logs` entries.
+
+### **Key Steps**
+1.  **Initiate Transfer:** On Patient Detail or Event page, user clicks "Request Patient Transfer."
+2.  **Fill Transfer Form:**
+    *   `patient_id` (context).
+    *   `event_id` (context).
+    *   `destination_institution_id` (selectable list of medical centers).
+    *   `transport_resource_id` (selectable list of available, suitable resources like ambulances).
+    *   `requesting_user_id` (current user).
+3.  **Submit Request:**
+4.  API Call: `POST /api/patient-transfers`.
+5.  Backend:
+    *   Auth & Authorize.
+    *   Validate (all IDs exist, patient part of event, institution is medical center, resource is transport type and available).
+    *   Create `patient_transfers` record with `status: 'pending'`.
+    *   Notify relevant parties (e.g., destination institution, CRUM).
     *   Log in `audit_logs`.
-7.  **UI Feedback:** User sees a success message, is logged in, and redirected to their dashboard. If token is invalid/expired, an error message is shown.
+6.  **Accept/Manage Transfer:**
+    *   Authorized user (e.g., at destination or CRUM) views pending transfers.
+    *   Selects transfer, clicks "Accept Transfer."
+    *   API Call: `PUT /api/patient-transfers/{transfer_id}/accept` (or similar).
+    *   Backend: Update `patient_transfers.status` to `accepted` (or other relevant status like `en_route` once transport departs), set `accepted_by_user_id`. Update `transport_resource_id.status` to `assigned`. Log.
+7.  **Update Progress:**
+    *   `departure_time` logged when transport leaves.
+    *   `arrival_time` logged when patient arrives at destination.
+    *   `status` updated to `done` or `cancelled`.
+
+### **Workflow Diagram: Patient Transfer**
+```mermaid
+flowchart TD
+    subgraph RequestTransfer [Phase 1: Requesting Transfer]
+        direction LR
+        RT1["User on Patient/Event page, clicks 'Request Transfer' for Patient {pid}"] --> RT2["UI: Form (Destination Institution, Transport Resource)"];
+        RT2 --> RT3["User selects Destination & Transport, clicks 'Submit Request'"];
+        RT3 --> RT4["API: POST /api/patient-transfers (patient_id, event_id, dest_inst_id, transport_res_id, requesting_user_id)"];
+        RT4 --> RT5{"Backend: Auth, Validate (IDs, resource availability/suitability, institution capacity/type)"};
+        RT5 -- Invalid --> RT5_Err["API 4xx, UI: Error (e.g., 'Transport unavailable', 'Destination at capacity')"];
+        RT5_Err --> RT2;
+        RT5 -- Valid --> RT6["Backend: Create 'patient_transfers' (status 'pending'), Log audit"];
+        RT6 -- Success --> RT7["API 201, UI: 'Transfer Requested', Notify relevant parties"];
+    end
+
+    subgraph ManageTransfer [Phase 2: Managing Transfer 'e.g., by CRUM or Destination']
+        direction LR
+        MT1["User CRUM/Destination views pending transfers"] --> MT2["Selects transfer, clicks 'Accept Transfer'"];
+        MT2 --> MT3["API: PUT /api/patient-transfers/'id'/accept (sets accepted_by_user_id)"];
+        MT3 --> MT4{"Backend: Auth, Validate, Update 'patient_transfers.status' to 'accepted', Update 'resources.status' for transport, Log audit"};
+        MT4 -- Success --> MT5["API 200, UI: 'Transfer Accepted'"];
+        MT5 --> MT_UpdateLoop;
+
+        MT_UpdateLoop["Ongoing: Update Transfer Status/Times"];
+        MT_UpdateLoop -- "Transport Departs" --> MT_Depart["Log 'departure_time', status 'en_route' via API PUT /api/patient-transfers/{id}"];
+        MT_Depart --> MT_UpdateLoop;
+        MT_UpdateLoop -- "Patient Arrives" --> MT_Arrive["Log 'arrival_time', status 'arrived' via API"];
+        MT_Arrive --> MT_UpdateLoop;
+        MT_UpdateLoop -- "Transfer Complete" --> MT_Done["Update status 'done' via API"];
+        MT_Done --> Z_EndTransfer["End Transfer"];
+        MT_UpdateLoop -- "Cancel Transfer" --> MT_Cancel["Update status 'cancelled' via API"];
+        MT_Cancel --> Z_EndTransfer;
+    end
+    RT7 --> MT1;
+```
+
+---
+
+## **8. 📧 Inviting and Onboarding a New User**
+
+### **Overview**
+`Admin`/`Superadmin` invites new users via email. The invitee uses a token to register, being automatically linked to an `institution_id` with a specified `role` and `position` in `user_institutions`.
+
+### **Detailed Description**
+(Largely similar to previous, but ensuring `user_institutions.position` and `user_institutions.status` are handled)
+**Actor:** `Admin`/`Superadmin` (inviter), New User (invitee)
+**Preconditions:** Admin authenticated.
+**Postconditions:** `invites` record used. New `users` record. New `user_institutions` record (with `role`, `position`, `status` 'accepted' or 'active'). `audit_logs`.
 
 ### **Workflow Diagram: Inviting and Onboarding User**
 ```mermaid
@@ -351,352 +514,263 @@ flowchart TD
     subgraph Admin_Flow [Admin Sends Invitation]
         direction LR
         A1["Start: Admin in User Management"] --> A2["Clicks 'Invite New User'"];
-        A2 --> A3["Fills form (email, institution_id, role)"];
+        A2 --> A3["Fills form (email, institution_id, role, position)"];
         A3 --> A4["Clicks 'Send Invite'"];
         A4 --> A5["API: POST /api/invites"];
-        A5 --> A6{"Backend: Validate, Gen Token, Create 'invites' record, Send Email, Log 'audit_logs'"};
+        A5 --> A6{"Backend: Auth, Validate, Gen Token, Create 'invites' (status 'sent', inviter_id, institution_id, role), Send Email, Log audit"};
         A6 -- Success --> A7["UI: Success message"];
-        A6 -- Error --> A8["UI: Error message"];
+        A6 -- "Error (e.g., email exists, invalid inst_id)" --> A8["API 4xx, UI: Error message"];
+        A8 --> A3;
     end
 
     subgraph User_Flow [New User Accepts & Registers]
         direction LR
-        U1["Invitee receives email with token link"] --> U2["Clicks link, navigates to registration page with token"];
-        U2 --> U3["Fills registration form (name, password)"];
+        U1["Invitee receives email, clicks token link"] --> U2["Registration page with token"];
+        U2 --> U3["Fills form (name, password, user_callsign - optional)"];
         U3 --> U4["Clicks 'Create Account'"];
-        U4 --> U5["API: POST /api/users/register with form data & token"];
-        U5 --> U6{"Backend: Validate token, Validate input, Create 'users' record, Create 'user_institutions' record, Update 'invites' record, Log 'audit_logs'"};
-        U6 -- Success --> U7["UI: Success, User logged in, Redirect to dashboard"];
-        U6 -- Invalid Token/Error --> U8["UI: Error message (e.g., token expired)"];
+        U4 --> U5["API: POST /api/users/register (form data & token)"];
+        U5 --> U6{"Backend: Validate token (exists, not expired, 'sent')"};
+        U6 -- "Invalid Token" --> U6_Err["API 400/410, UI: 'Token invalid/expired'"];
+        U6_Err --> U2;
+        U6 -- "Valid Token" --> U7{"Backend: Validate input, Create 'users' record (set confirmed_at)"};
+        U7 --> U8{"Backend: Create 'user_institutions' (user_id, institution_id from invite, role from invite, position from invite, status 'active')"};
+        U8 --> U8a{"(Optional) Backend: If callsign provided, create 'user_callsigns' record"};
+        U8a --> U9["Backend: Update 'invites' (status 'accepted', used_at), Log audit"];
+        U9 -- Success --> U10["API 201, UI: Success, User logged in, Redirect to dashboard"];
+        U7 -- "Error creating user" --> U_Err_Create["API 422/500, UI: Error"];
+        U_Err_Create --> U3;
     end
-
     A7 --> U1;
-    A8 --> A3;
-    U8 --> U2;
 ```
 
 ---
 
-## **5. 👤 Managing User Roles and Permissions**
+## **9. 👤 Managing User Roles, Permissions, and Skills**
 
 ### **Overview**
-`Admins` or `Superadmins` manage user access by assigning or modifying roles within specific institutions. This workflow focuses on changing an existing user's role for a particular institution they are already associated with.
+`Admins` manage user access by modifying their `role` and `position` within `user_institutions`. They also manage `user_skills` by linking users to `specialty_types`.
 
 ### **Detailed Description**
-This flow describes how an administrator updates a user's role within one of their associated institutions.
+*   **A. Role/Position Management:** Update `user_institutions.role` or `user_institutions.position`.
+*   **B. Skill Management:** Add/remove `specialty_types` for a user via `user_skills`, specifying `skill_proficiency_level` and `expiry_date`.
 
 **Actor:** `Admin` or `Superadmin`
-**Preconditions:**
-1.  User is authenticated and authorized to manage user roles.
-2.  The target user exists and is associated with the institution in question (record in `user_institutions`).
+**Preconditions:** User exists. Admin authorized.
+**Postconditions:** `user_institutions` or `user_skills` updated. `audit_logs`.
 
-**Postconditions:**
-1.  The user's `role` in the specified `user_institutions` record is updated.
-2.  An entry is created in `audit_logs`.
-
-### **Key Steps in the Workflow**
-
-1.  **Access User Profile:** Admin navigates to the target user's profile page, which lists their institutional associations and roles.
-2.  **Select Institution for Role Change:** Admin identifies the specific `user_institutions` entry to modify.
-3.  **Initiate Role Edit:** Admin clicks an "Edit Role" button for that specific institutional assignment.
-4.  **Choose New Role:** A dropdown or selection list appears with available roles from the `Role` enum. Admin selects the new role.
-5.  **Confirm Change:** Admin confirms the new role selection.
-6.  **API Call:** `PUT /api/user-institutions/{user_id}/{institution_id}` (or similar, using the composite key or a dedicated ID if `user_institutions` has one) with the new role.
-7.  **Backend Processing:**
-    *   Authentication & Authorization.
-    *   Validate that the `user_institutions` record exists.
-    *   Update the `role` field in the identified `user_institutions` record.
-    *   Create an entry in `audit_logs` (capturing `old_value` and `new_value` for the role).
-8.  **Handle Backend Response:**
-    *   **Success (`200 OK`):** UI displays a success message and reflects the updated role on the user's profile.
-    *   **Not Found (`404 Not Found`):** If the `user_institutions` record doesn't exist.
-    *   **Validation Error (`422 Unprocessable Entity`):** If the new role is invalid.
-    *   **Server Error (`500 Internal Server Error`):** UI displays generic error.
-
-### **Workflow Diagram: Managing User Roles**
+### **Workflow Diagram: Managing User Roles & Skills**
 ```mermaid
 flowchart TD
-    A["Start: Admin on User Profile page"] --> B["Admin views user's institutional assignments (user_institutions records)"];
-    B --> C["Admin selects a specific institution assignment and clicks 'Edit Role'"];
-    C --> D["UI: Displays role selection (dropdown with Role enum values)"];
-    D --> E["Admin selects new role"];
-    E --> F["Admin clicks 'Save Role' or 'Confirm'"];
+    A["Start: Admin on User Profile page"] --> B{"Choose Action: Manage Roles/Positions OR Manage Skills"};
 
-    F --> G["API Call: PUT /api/user-institutions/{user_id}/{institution_id} with new role"];
-    G --> H["Backend: Authenticate & Authorize Admin"];
-    H --> I{"Backend: Validate 'user_institutions' record exists"};
-    I -- Not Found --> J["API responds 404 Not Found"];
-    J --> K["UI: Displays 'User not associated with this institution in this way' error"];
-    K --> C;
-    I -- Found --> L{"Backend: Validate new role"};
-    L -- Invalid --> M["API responds 422 Unprocessable Entity"];
-    M --> N["UI: Displays 'Invalid role selected' error"];
-    N --> D;
-    L -- Valid --> O["Backend: Update 'role' in 'user_institutions' table"];
-    O --> P["Backend: Create record in 'audit_logs' (old_value, new_value)"];
-    P --> Q["API responds 200 OK"];
-    Q --> R["UI: Displays 'Success' notification, updates role display on profile"];
-    R --> Z["End"];
+    B -- "Manage Roles/Positions" --> C1["Admin selects an institution link from 'user_institutions' list"];
+    C1 --> C2["Clicks 'Edit Role/Position'"];
+    C2 --> C3["UI: Form to change 'role' (enum) and 'position' (text) for that user_institution entry"];
+    C3 --> C4["Admin makes changes, clicks 'Save'"];
+    C4 --> C5["API: PUT /api/user-institutions/{user_id}/{institution_id} (or dedicated PK if exists) with new role/position"];
+    C5 --> C6{"Backend: Auth, Validate, Update 'user_institutions', Log audit"};
+    C6 -- Success --> C7["API 200, UI: Success, profile updated"];
+    C7 --> A;
+    C6 -- "Error" --> C_Err["API 4xx/500, UI: Error"];
+    C_Err --> C3;
 
-    P -- DB Error --> P_DBFail["API responds 500 Internal Server Error"];
-    P_DBFail --> P_DBMsg["UI: Displays 'Unexpected error. Please try again.'"];
-    P_DBMsg --> F;
+    B -- "Manage Skills" --> D1["Admin clicks 'Manage Skills'"];
+    D1 --> D2["UI: Shows current skills from 'user_skills', option to 'Add Skill'"];
+    D2 --> D3{"Action: Add or Remove Skill?"};
+    D3 -- "Add Skill" --> D_Add1["UI: Select 'specialty_type_id', set 'skill_proficiency_level', 'expiry_date' (optional)"];
+    D_Add1 --> D_Add2["Admin clicks 'Add'"];
+    D_Add2 --> D_Add_API["API: POST /api/users/{user_id}/skills"];
+    D_Add_API --> D_Add_Backend{"Backend: Auth, Validate (specialty_id exists), Create 'user_skills' record, Log audit"};
+    D_Add_Backend -- Success --> D_Add_Success["API 201, UI: Skill added to list"];
+    D_Add_Success --> D2;
+    D_Add_Backend -- "Error" --> D_Add_Err["API 4xx/500, UI: Error"];
+    D_Add_Err --> D_Add1;
+
+    D3 -- "Remove Skill" --> D_Remove1["User selects a skill, clicks 'Remove'"];
+    D_Remove1 --> D_Remove_API["API: DELETE /api/users/{user_id}/skills/{skill_id}"];
+    D_Remove_API --> D_Remove_Backend{"Backend: Auth, Delete 'user_skills' record, Log audit"};
+    D_Remove_Backend -- Success --> D_Remove_Success["API 200/204, UI: Skill removed"];
+    D_Remove_Success --> D2;
+    D_Remove_Backend -- "Error" --> D_Remove_Err["API 4xx/500, UI: Error"];
+    D_Remove_Err --> D_Remove1;
 ```
 
 ---
 
-## **6. 📞 Managing Contacts** (Simplified from #7 in prompt as it was similar)
+## **10. 📞 Managing Contacts and Phone Numbers**
 
 ### **Overview**
-This workflow covers creating a generic contact record and then associating that contact with an institution, specifying the nature of the contact (e.g., primary, emergency).
+Create `contacts`, then link them to `institutions` (via `institution_contacts` with `contact_type`) or `users` (via `user_contacts` with `contact_type`). Manage `phone_numbers` for contacts via `contact_phone_numbers`.
 
 ### **Detailed Description**
+(Similar to previous, but explicitly includes `user_contacts` and detailed phone number management)
 
-**Part 1: Creating a Generic Contact**
-1.  **Access Contacts Directory:** User (Admin/Manager) navigates to the contacts management section.
-2.  **Initiate New Contact:** User clicks "Create New Contact."
-3.  **Fill Contact Form:** User enters:
-    *   `name`
-    *   `email` (unique)
-    *   `radio_frequency` (optional)
-    *   *Associated phone numbers can be added in a subsequent step or integrated here.*
-4.  **Submit Contact:** User saves the form.
-5.  **API Call:** `POST /api/contacts`.
-6.  **Backend Processing:** Validate (unique email), create record in `contacts`, log in `audit_logs`.
-7.  **UI Feedback:** Success message, new contact appears in directory.
-
-**Part 2: Linking Contact to an Institution**
-1.  **Access Contact Profile or Institution Profile:** User navigates to either the contact's detail page or the institution's detail page.
-2.  **Initiate Linking:** User clicks "Link Contact to Institution" (from contact page) or "Add Institution Contact" (from institution page).
-3.  **Select Contact/Institution & Type:**
-    *   If on contact page: Search/select institution, select `contact_type` (from `ContactTypes` enum).
-    *   If on institution page: Search/select contact, select `contact_type`.
-4.  **Confirm Link:** User confirms.
-5.  **API Call:** `POST /api/institution-contacts` (or similar, e.g., `POST /api/institutions/{id}/contacts`).
-6.  **Backend Processing:** Validate IDs, create record in `institution_contacts` (using composite key: `institution_id`, `contact_id`, `contact_type`), log in `audit_logs`.
-7.  **UI Feedback:** Success message, link is displayed.
-
-### **Workflow Diagram: Managing Contacts**
+### **Workflow Diagram: Managing Contacts & Phone Numbers**
 ```mermaid
 flowchart TD
     subgraph CreateContact [Part 1: Create Generic Contact]
         direction LR
-        CC1["Start: User in Contacts Directory"] --> CC2["Clicks 'Create New Contact'"];
+        CC1["User in Contacts Directory"] --> CC2["Clicks 'Create New Contact'"];
         CC2 --> CC3["Fills form (name, email, radio_freq)"];
         CC3 --> CC4["Clicks 'Save Contact'"];
         CC4 --> CC5["API: POST /api/contacts"];
-        CC5 --> CC6{"Backend: Validate, Create 'contacts' record, Log 'audit_logs'"};
+        CC5 --> CC6{"Backend: Auth, Validate (unique email), Create 'contacts', Log audit"};
         CC6 -- Success --> CC7["UI: Success, Contact in directory"];
-        CC6 -- Error --> CC8["UI: Error message"];
+        CC6 -- "Error (e.g., email exists)" --> CC8["API 4xx, UI: Error"];
+        CC8 --> CC3;
     end
 
-    subgraph LinkContact [Part 2: Link Contact to Institution]
+    subgraph LinkContactToEntity [Part 2: Link Contact to Institution or User]
         direction LR
-        LC1["User on Contact Profile or Institution Profile"] --> LC2["Clicks 'Link Contact/Add Institution Contact'"];
-        LC2 --> LC3["UI: Select Contact/Institution & Contact Type (Primary, Emergency, etc.)"];
-        LC3 --> LC4["User confirms selection"];
-        LC4 --> LC5["API: POST /api/institution-contacts"];
-        LC5 --> LC6{"Backend: Validate, Create 'institution_contacts' record, Log 'audit_logs'"};
-        LC6 -- Success --> LC7["UI: Success, Link displayed"];
-        LC6 -- Error --> LC8["UI: Error message (e.g., link already exists)"];
+        LC1["User on Contact/Institution/User Profile"] --> LC2{"Link to Institution or User?"};
+        LC2 -- Institution --> LC_Inst1["Clicks 'Link to Institution'"];
+        LC_Inst1 --> LC_Inst2["UI: Select Institution, ContactType"];
+        LC_Inst2 --> LC_Inst3["Confirm"];
+        LC_Inst3 --> LC_Inst_API["API: POST /api/institution-contacts (contact_id, institution_id, contact_type)"];
+        LC_Inst_API --> LC_Inst_Backend{"Backend: Auth, Validate, Create 'institution_contacts', Log audit"};
+        LC_Inst_Backend -- Success --> LC_Inst_Success["UI: Success"];
+        LC_Inst_Backend -- "Error (e.g., link exists)" --> LC_Inst_Err["API 4xx, UI: Error"];
+        
+        LC2 -- User --> LC_User1["Clicks 'Link to User'"];
+        LC_User1 --> LC_User2["UI: Select User, ContactType"];
+        LC_User2 --> LC_User3["Confirm"];
+        LC_User3 --> LC_User_API["API: POST /api/user-contacts (contact_id, user_id, contact_type)"];
+        LC_User_API --> LC_User_Backend{"Backend: Auth, Validate, Create 'user_contacts', Log audit"};
+        LC_User_Backend -- Success --> LC_User_Success["UI: Success"];
+        LC_User_Backend -- "Error" --> LC_User_Err["API 4xx, UI: Error"];
     end
 
+    subgraph ManagePhoneNumbers [Part 3: Manage Phone Numbers for a Contact]
+        direction LR
+        PN1["User on Contact Profile, views Phone Numbers section"] --> PN2{"Add/Edit/Delete Phone?"};
+        PN2 -- Add --> PN_Add1["Clicks 'Add Phone'"];
+        PN_Add1 --> PN_Add2["UI: Form for 'phone_numbers' (number, type, ext), 'is_primary' for 'contact_phone_numbers'"];
+        PN_Add2 --> PN_Add3["Confirm"];
+        PN_Add3 --> PN_Add_API["API: POST /api/contacts/{contact_id}/phones"];
+        PN_Add_API --> PN_Add_Backend{"Backend: Auth, Validate, Create 'phone_numbers', Create 'contact_phone_numbers', Log audit"};
+        PN_Add_Backend -- Success --> PN_Add_Success["UI: Phone added"];
+        PN_Add_Backend -- "Error" --> PN_Add_Err["API 4xx, UI: Error"];
+    end
     CC7 --> LC1;
-    CC8 --> CC3;
-    LC8 --> LC3;
+    CC7 --> PN1;
 ```
 
 ---
 
-## **7. 🚑 Registering and Transferring a Patient** (Simplified from #8 in prompt, assuming `patients` table is not directly in schema but managed via event context)
+## **11. 📝 Managing Notes (Generic)**
 
 ### **Overview**
-This workflow describes how event-related "patient" information (managed as part of an event's details or through specialized notes/resources) is handled, from initial report at an event scene to their notional transfer to a medical facility. Since there isn't a dedicated `patients` table, this focuses on how `events`, `resources` (e.g., ambulances), and `event_institutions` (e.g., hospitals) interact.
+Users create `notes` and can associate them with various entities like `events` (via `event_notes`), `users` (via `user_notes`), `institutions` (via `institution_notes`), `patients` (via `patients_notes`), etc. Notes have `title`, `body`, `visibility`, and a `creator_user_id`. `note_editors` tracks who edited a note.
 
 ### **Detailed Description**
+This flow focuses on creating a note and linking it to one primary entity. Viewing/editing notes would be similar.
 
-**Part 1: Logging Patient Information within an Event**
-*   **Actor:** `Paramedic` (Standard User) or `Dispatcher`
-*   **Action:** When an event is created or updated (`events` table), details about affected individuals are recorded in `events.description`, `events.people_affected`, and potentially in linked `notes` (via `event_notes`). The `events.triage_status` reflects the overall severity.
+**Actor:** Any authorized user
+**Preconditions:** User authenticated. Context entity (e.g., Event, Patient) exists.
+**Postconditions:** `notes` record created. Join table record (e.g., `event_notes`) created. `audit_logs`.
 
-**Part 2: "Transferring" a Patient (Assigning Transport Resource and Destination Institution)**
-*   **Actor:** `Dispatcher` or `Manager`
-*   **Action:**
-    1.  **Identify Need:** Based on event details and patient information (in `events.description` or `notes`), a decision is made to "transfer" (i.e., transport) affected individuals.
-    2.  **Assign Transport Resource:** An available ambulance (`resources` table, type 'Ambulance') is assigned to the event via `event_resources`. Its status changes to `assigned`.
-    3.  **Assign Destination Facility:** A medical center (`institutions` table, type 'Medical Center') is assigned to the event as a destination via `event_institutions`.
-    4.  **Update Event/Resource Status:**
-        *   The ambulance's status (in `resources`) might be updated (e.g., `en_route_to_hospital`, then `at_hospital`, then `available` after drop-off).
-        *   The event's status (`events.status`) might be updated (e.g., `patient_en_route`, `patient_arrived_at_facility`).
-        *   Notes in `event_notes` would track the patient's movement and handoff.
+### **Key Steps**
+1.  User is viewing an entity (e.g., Event Detail page).
+2.  User clicks "Add Note."
+3.  UI: Form for `notes` (`title`, `body`, `visibility`). `creator_user_id` is current user.
+4.  User fills form, clicks "Save Note."
+5.  API Call: e.g., `POST /api/events/{event_id}/notes` (or generic `/api/notes` with entity link in payload).
+6.  Backend:
+    *   Auth & Authorize.
+    *   Validate data.
+    *   DB Transaction:
+        *   Create `notes` record.
+        *   Create corresponding join table record (e.g., `event_notes` linking `event_id` and new `note_id`).
+        *   (Implicitly) `note_editors` might get an initial entry if creator is considered first editor.
+        *   Log in `audit_logs`.
+7.  Response: Success (201), UI shows note. Error (4xx).
 
-### **Workflow Diagram: Patient Handling (Event-Centric)**
+### **Workflow Diagram: Managing Notes**
 ```mermaid
 flowchart TD
-    A["Start: Event is active, patient information logged in event details/notes"] --> B["Dispatcher/Manager decides patient needs transport"];
+    A["Start: User on an entity page (e.g., Event ID: {eid}, Patient ID: {pid})"] --> B["User clicks 'Add Note' to this entity"];
+    B --> C["UI: Displays 'Create Note' form (title, body, visibility)"];
+    C --> D["User fills note details"];
+    D --> E{"Client-Side Validation"};
+    E -- Invalid --> F["UI: Highlight errors"];
+    F --> D;
+    E -- Valid --> G["User clicks 'Save Note'"];
+    G --> H["API Call: POST /api/{entity_type}/{entity_id}/notes (e.g., /api/events/{eid}/notes)"];
+    H --> I["Backend: Authenticate & Authorize User for entity"];
+    I -- Unauthorized --> I_Err["API 403, UI: Permission Denied"];
+    I_Err --> C;
 
-    B --> C_AssignAmbulance["Assign Ambulance (Resource) to Event"];
-    C_AssignAmbulance --> C_SelectAmb["UI: Select available Ambulance from 'resources'"];
-    C_SelectAmb --> C_ConfirmAmb["User confirms"];
-    C_ConfirmAmb --> C_APIAmb["API: POST /api/events/{id}/resources (for ambulance)"];
-    C_APIAmb --> C_BackendAmb{"Backend: Create 'event_resources', Update ambulance 'resources.status' to 'assigned/en_route_hospital', Log 'audit_logs'"};
-    C_BackendAmb -- Success --> C_UIAmb["UI: Ambulance assigned, status updated"];
+    I -- Authorized --> J{"Backend: Validate Note Data (title/body not empty, valid visibility)"};
+    J -- Invalid --> K["API 422, UI: Specific errors on form"];
+    K --> D;
 
-    C_UIAmb --> D_AssignHospital["Assign Destination Hospital (Institution) to Event"];
-    D_AssignHospital --> D_SelectHosp["UI: Select Medical Center from 'institutions'"];
-    D_SelectHosp --> D_ConfirmHosp["User confirms"];
-    D_ConfirmHosp --> D_APIHosp["API: POST /api/events/{id}/institutions (for hospital)"];
-    D_APIHosp --> D_BackendHosp{"Backend: Create 'event_institutions', Log 'audit_logs'"};
-    D_BackendHosp -- Success --> D_UIHosp["UI: Hospital assigned"];
-
-    D_UIHosp --> E_TrackProgress["Track Progress via Event Status & Notes"];
-    E_TrackProgress --> E_UpdateAmbStatus1["Field unit (Ambulance) updates status: 'Arrived at Hospital' (via API on 'resources' or event note)"];
-    E_UpdateAmbStatus1 --> E_UpdateEventStatus["Dispatcher updates 'events.status' (e.g., 'patient_at_facility')"];
-    E_UpdateEventStatus --> E_UpdateAmbStatus2["Ambulance becomes 'available' (update 'resources.status') after patient handoff"];
-    E_UpdateAmbStatus2 --> Z["End of this 'transfer' phase"];
-
-    C_BackendAmb -- Error --> C_ErrorAmb["UI: Error assigning ambulance"];
-    D_BackendHosp -- Error --> D_ErrorHosp["UI: Error assigning hospital"];
+    J -- Valid --> L["Backend: DB Transaction Start"];
+    L --> M["Create 'notes' record (creator_user_id = current user)"];
+    M --> N["Create join table record (e.g., 'event_notes' linking note_id to {eid})"];
+    N --> O["(Optional) Create 'note_editors' record for creator"];
+    O --> P["Create 'audit_logs' entry for note creation"];
+    P --> Q["Backend: DB Transaction Commit"];
+    Q -- Success --> R["API responds 201 Created"];
+    R --> S["UI: Displays 'Success! Note added.' Note appears in entity's notes list."];
+    S --> A;
+    Q -- DB Error --> Q_Err["API 500, UI: Unexpected error saving note."];
+    Q_Err --> G;
 ```
-*This flow is adapted as there's no explicit `patients`, `patient_vitals`, or `patient_transfers` table in the provided schema. Patient management is inferred through event details, notes, and resource/institution assignments.*
 
 ---
 
-## **8. 💬 Logging a Communication Entry** (Simplified from #9 in prompt)
+## **12. 💬 Logging Event-Specific Updates/Communications (Using Event Notes)**
 
 ### **Overview**
-Dispatchers at the CRUM log significant communications (radio, phone) related to an active event into the `communications_log` table for audit and reference.
+Dispatchers or field units log significant updates, decisions, or communications related to an active event. This uses the `event_notes` system, where a `note` is created and linked to the `event_id`.
 
 ### **Detailed Description**
-1.  **Access Event:** Dispatcher is on an active event's detail page.
-2.  **Initiate Log:** Clicks "Log Communication."
-3.  **Fill Log Form:**
-    *   `channel`: (e.g., `radio`, `phone`) - *This field is not in `communications_log` but is good practice, could be in `description`.*
-    *   `from_text` / `to_text`: Free text for sender/receiver. *Schema has `from_user_id`, `to_user_id`, `from_resource_id`, `to_resource_id` - form should map to these or use text fields if entities are external.*
-    *   `summary`: The content of the communication.
-    *   `event_id`: Automatically linked.
-    *   `user_id`: (Dispatcher logging it) automatically linked.
-4.  **Submit Log:** Clicks "Save Log."
-5.  **API Call:** `POST /api/communications-log` (or `POST /api/events/{id}/communications`).
-6.  **Backend Processing:** Validate, create record in `communications_log`, link to `event_id` and `user_id`, log in `audit_logs`.
-7.  **UI Feedback:** Success message, log appears in event's communication timeline.
+This is a specialized use of the "Managing Notes" flow, specifically for `events`. The `note.body` would contain the communication summary or update. `note.title` could be a timestamp or brief subject.
 
-### **Workflow Diagram: Logging Communication**
+**Actor:** `Dispatcher`, `Paramedic`, `Manager`
+**Preconditions:** Active `event`. User authenticated.
+**Postconditions:** New `notes` record. New `event_notes` record. `audit_logs`.
+
+### **Workflow Diagram: Logging Event-Specific Updates (via Event Notes)**
 ```mermaid
 flowchart TD
-    A["Start: Dispatcher on Event Detail page, significant communication occurs"] --> B["Clicks 'Log Communication'"];
-    B --> C["UI: Displays 'New Communication Log' form"];
-    C --> D["Dispatcher fills form (channel, from, to, summary)"];
-    D --> E["Clicks 'Save Log'"];
-    E --> F["API: POST /api/communications-log"];
-    F --> G{"Backend: Validate, Create 'communications_log' record (linked to event_id, user_id), Log 'audit_logs'"};
-    G -- Success --> H["UI: Success, Log appears in event timeline"];
-    G -- Error --> I["UI: Error message"];
-    H --> A;
-    I --> C;
+    A["Start: User on Event Detail page (Event ID: {eid}), communication/update occurs"] --> B["User clicks 'Log Update/Communication' (or 'Add Event Note')"];
+    B --> C["UI: Displays 'New Event Note/Log' form (title - e.g., 'Radio Comms @10:30', body - details, visibility)"];
+    C --> D["User fills log details"];
+    D --> E{"Client-Side Validation"};
+    E -- Invalid --> F["UI: Highlight errors"];
+    F --> D;
+    E -- Valid --> G["User clicks 'Save Log'"];
+    G --> H["API Call: POST /api/events/{eid}/notes with note data"];
+    H --> I["Backend: Authenticate & Authorize User for event"];
+    I -- Unauthorized --> I_Err["API 403, UI: Permission Denied"];
+    I_Err --> C;
+
+    I -- Authorized --> J{"Backend: Validate Note Data"};
+    J -- Invalid --> K["API 422, UI: Specific errors"];
+    K --> D;
+
+    J -- Valid --> L["Backend: DB Transaction Start"];
+    L --> M["Create 'notes' record (creator_user_id = current user)"];
+    M --> N["Create 'event_notes' record (linking note_id to {eid})"];
+    N --> O["Create 'audit_logs' entry"];
+    O --> P["Backend: DB Transaction Commit"];
+    P -- Success --> Q["API responds 201 Created"];
+    Q --> R["UI: Displays 'Log saved.' Update appears in event's timeline/notes."];
+    R --> A;
+    P -- DB Error --> P_Err["API 500, UI: Unexpected error."];
+    P_Err --> G;
 ```
 
 ---
 
-## **9. 📜 Reviewing Audit Logs** (Simplified from #10 in prompt)
+## **13. 📎 Attaching Files to Entities**
 
 ### **Overview**
-`Superadmins` and `Admins` review the `audit_logs` table to track actions performed within the system for accountability and security.
+Users upload files (`attachments` table) and associate them with various entities via join tables (e.g., `event_attachments`, `institution_attachments`, `resource_attachments`, `medical_center_attachments`, `base_rescue_attachments`).
 
 ### **Detailed Description**
-1.  **Access Audit Logs:** User navigates to the "Audit Logs" section in System Administration.
-2.  **Default View:** Shows recent logs, sortable and paginated.
-3.  **Apply Filters:** User can filter by:
-    *   `entity_name` (e.g., `events`, `users`)
-    *   `entity_id`
-    *   `action` (from `LogActions` enum: `created`, `updated`, `delete`)
-    *   `user_id` (who performed the action)
-    *   Date Range (`created_at` of the log entry)
-4.  **Retrieve Logs:** User applies filters.
-5.  **API Call:** `GET /api/audit-logs` with filter parameters.
-6.  **Backend Processing:** Query `audit_logs` table based on filters, with pagination.
-7.  **Display Results:** UI updates with filtered, paginated logs. Each entry shows timestamp, user, action, entity, and a way to view `old_value`/`new_value` (e.g., a modal showing JSON diff).
-
-### **Workflow Diagram: Reviewing Audit Logs**
-```mermaid
-flowchart TD
-    A["Start: Admin/Superadmin navigates to Audit Logs section"] --> B["UI: Displays recent audit logs (paginated)"];
-    B --> C["User applies filters (entity_name, entity_id, action, user_id, date_range)"];
-    C --> D["Clicks 'Apply Filters'"];
-    D --> E["API: GET /api/audit-logs with filter params"];
-    E --> F{"Backend: Query 'audit_logs' table based on filters, paginate results"};
-    F -- Success --> G["UI: Displays filtered, paginated audit logs"];
-    F -- Error --> H["UI: Error message (e.g., invalid filter)"];
-    G --> C;
-    H --> C;
-    G --> Z["End / View Log Details"];
-```
-
----
-
-## **10. 📅 Create Calendar Event** (Simplified from #11 in prompt)
-
-### **Overview**
-A `Manager` (or other authorized user) schedules a new calendar event (e.g., team meeting, training) for an institution or team using the `calendar_entries` table.
-
-### **Detailed Description**
-1.  **Access Calendar:** Manager navigates to the calendar module.
-2.  **Initiate New Event:** Clicks "Create Calendar Event."
-3.  **Fill Event Form:**
-    *   `title`, `description`
-    *   `scheduled_at`, `ends_at` (or `duration`)
-    *   `priority` (from `PriorityLevel` enum)
-    *   `visibility` (from `Visibility` enum)
-    *   `recurrence_rule`, `repeat_until` (if recurring)
-    *   Link to `event_id` (optional, if calendar entry is for a specific emergency event)
-    *   Link to `institution_id` (via `calendar_entries_institutions` table)
-4.  **Submit Event:** Clicks "Save Event."
-5.  **API Call:** `POST /api/calendar-entries`.
-6.  **Backend Processing:** Validate, create `calendar_entries` record, create `calendar_entries_institutions` record, log in `audit_logs`.
-7.  **UI Feedback:** Success message, event appears on calendar.
-
-### **Workflow Diagram: Create Calendar Event**
-```mermaid
-sequenceDiagram
-    participant Manager
-    participant UI
-    participant API
-    participant DB
-
-    Manager->>UI: Navigate to Calendar, Click 'Create Event'
-    UI->>Manager: Display 'Create Calendar Event' form
-    Manager->>UI: Fill form (title, date, institution, etc.), Click 'Save'
-    UI->>API: POST /api/calendar-entries with event data
-    API->>DB: Validate data
-    DB->>API: Validation OK
-    API->>DB: Create 'calendar_entries' record
-    API->>DB: Create 'calendar_entries_institutions' record
-    API->>DB: Log in 'audit_logs'
-    DB->>API: Records created
-    API->>UI: Success response (201 Created)
-    UI->>Manager: Display 'Success', Event appears on calendar
-```
-
----
-
-## **11. 📎 Attach File** (Simplified from #12 in prompt)
-
-### **Overview**
-Users can upload files (images, documents) and associate them with entities like events, institutions, or resources using the `attachments` table and corresponding join tables (e.g., `event_attachments`).
-
-### **Detailed Description**
-1.  **Access Entity:** User is viewing an entity's detail page (e.g., an event).
-2.  **Initiate File Upload:** Clicks "Attach File."
-3.  **Select File & Metadata:** User selects a file from their device and optionally adds `description`, `visibility`. `file_type` might be auto-detected or selected.
-4.  **Upload File:** Clicks "Upload."
-5.  **API Call:** `POST /api/attachments` (or `POST /api/events/{id}/attachments`). File is sent as multipart/form-data.
-6.  **Backend Processing:**
-    *   Validate file (size, type).
-    *   Store file (e.g., S3, local disk) and get `file_url`.
-    *   Create `attachments` record (`uploader_user_id`, `file_url`, `file_name`, `file_type`, `file_size`, `content_type`, `description`, `visibility`).
-    *   Create record in the relevant join table (e.g., `event_attachments` linking `event_id` and new `attachment_id`).
-    *   Log in `audit_logs`.
-7.  **UI Feedback:** Success message, attachment appears in entity's attachments list.
+(Similar to previous, but acknowledging the various join tables based on context)
 
 ### **Workflow Diagram: Attach File**
 ```mermaid
@@ -707,31 +781,124 @@ sequenceDiagram
     participant FileStorage
     participant DB
 
-    User->>UI: On Entity Page, Click 'Attach File'
+    User->>UI: On Entity Page (e.g., Event, Institution), Click 'Attach File'
     UI->>User: Display File Upload Dialog
-    User->>UI: Select file, add description/visibility, Click 'Upload'
-    UI->>API: POST /api/attachments (multipart/form-data with file & metadata)
-    API->>FileStorage: Store file
-    FileStorage->>API: Return file_url / storage path
+    User->>UI: Select file, add description, visibility, Click 'Upload'
+    
+    UI->>API: POST /api/attachments (multipart/form-data with file, metadata, and entity_type, entity_id for linking)
+
+    API->>DB: Authenticate & Authorize User for entity
+    alt Auth Fails
+        API->>UI: Respond 403 Forbidden
+    end
+
+    API->>FileStorage: Server-Side File Validation (type, size) & Store file
+    alt File Validation/Storage Fails
+        FileStorage-->>API: Error (e.g., too large, type not allowed, storage error)
+        API->>UI: Respond 400/413/500
+    else File OK
+        FileStorage->>API: Return file_url
+    end
+    
     API->>DB: Validate metadata
-    DB->>API: Validation OK
-    API->>DB: Create 'attachments' record (with file_url, uploader_id, etc.)
-    API->>DB: Create join table record (e.g., 'event_attachments')
+    alt Metadata Invalid
+        API->>UI: Respond 422
+    end
+
+    API->>DB: DB Transaction Start
+    API->>DB: Create 'attachments' record (uploader_user_id, file_url, file_name, etc.)
+    API->>DB: Based on entity_type, create join table record (e.g., 'event_attachments' linking event_id and new attachment_id)
     API->>DB: Log in 'audit_logs'
-    DB->>API: Records created
-    API->>UI: Success response (201 Created) with attachment details
-    UI->>User: Display 'Success', Attachment listed on entity page
+    
+    alt DB Operation Fails
+        API->>DB: Rollback Transaction
+        API->>UI: Respond 500
+    else Success
+        DB->>API: Commit Transaction, Records created
+        API->>UI: Success response (201 Created) with attachment details
+        UI->>User: Display 'Success', Attachment listed
+    end
 ```
 
 ---
 
-## 🛠 General Notes for All Flows
+## **14. 📅 Creating and Managing Calendar Entries**
 
-*   **Real-Time Updates:** Where appropriate (especially for event and resource management), these flows should leverage real-time updates (e.g., via ActionCable and Turbo Streams) to ensure all relevant users see changes instantly.
-*   **Error Handling:** Each API endpoint should robustly handle potential errors (validation, authorization, server errors) and return appropriate HTTP status codes and error messages to the client for user-friendly display.
-*   **Data Privacy & Visibility:** The `Visibility` enum on tables like `notes` and `attachments` is critical. Backend logic must enforce these visibility rules based on the requesting user's role and institutional affiliations.
-*   **Idempotency:** For operations that might be retried (e.g., due to network issues), consider idempotency mechanisms where applicable.
-*   **API Versioning:** While not detailed here, for a production system, API versioning should be considered.
+### **Overview**
+Authorized users schedule `calendar_entries` (meetings, training), linking them to `institutions` (via `calendar_entries_institutions`) and optionally to an `event_id`.
+
+### **Detailed Description**
+(Similar to previous, ensuring `calendar_entries_institutions` is handled)
+
+### **Workflow Diagram: Create Calendar Event**
+```mermaid
+sequenceDiagram
+    participant Manager
+    participant UI
+    participant API
+    participant DB
+
+    Manager->>UI: Navigate to Calendar, Click 'Create Calendar Entry'
+    UI->>Manager: Display form (title, desc, scheduled_at, ends_at/duration, recurrence, priority, visibility, associated institution_ids, optional event_id)
+    Manager->>UI: Fill form, Click 'Save'
+    UI->>API: POST /api/calendar-entries with data
+
+    API->>DB: Auth & Validate (data types, institution_ids exist, event_id exists if provided)
+    alt Validation Fails
+        API->>UI: Respond 4xx (e.g., 422, 400)
+    end
+
+    API->>DB: DB Transaction Start
+    API->>DB: Create 'calendar_entries' record (creator_user_id, event_id if present)
+    API->>DB: For each institution_id, create 'calendar_entries_institutions' record
+    API->>DB: Log in 'audit_logs'
+    
+    alt DB Operation Fails
+        API->>DB: Rollback
+        API->>UI: Respond 500
+    else Success
+        DB->>API: Commit, Records created
+        API->>UI: Success response (201 Created)
+        UI->>Manager: Display 'Success', Entry on calendar
+    end
+```
+
+---
+
+## **15. 📜 Reviewing Audit Logs**
+
+### **Overview**
+`Superadmins` and `Admins` review `audit_logs` to track system actions.
+*(This flow remains largely the same as it's about a generic logging table, but the entities being logged are now more diverse).*
+
+### **Detailed Description**
+(Same as previous)
+
+### **Workflow Diagram: Reviewing Audit Logs**
+```mermaid
+flowchart TD
+    A["Start: Admin/Superadmin navigates to Audit Logs section"] --> B["UI: Displays recent audit logs (paginated)"];
+    B --> C["User applies filters (entity_name, entity_id, action, user_id, date_range)"];
+    C --> D["Clicks 'Apply Filters'"];
+    D --> E["API: GET /api/audit-logs with filter params"];
+    E --> F{"Backend: Auth, Validate Filters, Query 'audit_logs', Paginate"};
+    F -- Success --> G["UI: Displays filtered, paginated audit logs"];
+    F -- "Error (auth, invalid filter, server error)" --> H["API 4xx/500, UI: Error message"];
+    G --> C;
+    H --> C;
+    G --> Z["End / View Log Details (old_value, new_value)"];
+```
+
+---
+
+## **🛠 General Notes for All Flows**
+
+*   **Real-Time Updates:** Leverage real-time updates (e.g., WebSockets) for dynamic information like event status, resource availability, and patient tracking.
+*   **Error Handling:** Robust API error handling with clear HTTP status codes and messages.
+*   **Data Privacy & Visibility:** Enforce `Visibility` enums and role-based access control (RBAC) diligently at the backend.
+*   **Idempotency:** Ensure critical operations are idempotent where appropriate.
+*   **API Versioning:** Consider for long-term maintainability.
+*   **Transaction Management:** Wrap related database operations in transactions to ensure atomicity.
 
 ---
 
