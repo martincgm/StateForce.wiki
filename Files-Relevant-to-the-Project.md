@@ -58,4 +58,12 @@ A collection of logo inspirations to refine branding for **StateForce**. These i
 
 ---
 
+## 6. **Hospitals API**
+### **ArcGIS REST Services Directory**
+
+
+[Emergency_Hospitals](https://services.arcgis.com/5T5nSi527N4F7luB/arcgis/rest/services/Emergency_Hospitals_2021_(VIEW)/FeatureServer/2/query)
+
+---
+
 Feel free to explore these files and leverage them for further development, design, and operational strategies within **StateForce**.
