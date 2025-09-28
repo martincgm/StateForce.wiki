@@ -43,6 +43,7 @@ Below are four images showcasing design ideas for the **StateForce** dashboard. 
 ![ChatGPT Image 25 may 2025, 01_09_37 p m](https://github.com/user-attachments/assets/44a1b1ea-60a1-4220-9756-049c5fbc5b5f)
 ![ChatGPT Image 29 may 2025, 09_38_11 p m](https://github.com/user-attachments/assets/87971082-0ae8-49bc-811c-4a59e3e176f1)
 ![Tablero de Gestión de Recursos de Emergencia](https://github.com/user-attachments/assets/5d19c426-1653-4a54-9076-bcc15d83c426)
+<img width="1024" height="1024" alt="Gemini_Generated_Image_6xank96xank96xan" src="https://github.com/user-attachments/assets/11f97037-8eb0-448b-9f2e-3008cf3eaf80" />
 
 
 
@@ -55,6 +56,9 @@ A collection of logo inspirations to refine branding for **StateForce**. These i
 
 ![stateForce secondary](https://github.com/user-attachments/assets/759dc8c6-d920-46f3-b6bb-16907aecf5bd)
 ![StateForce white](https://github.com/user-attachments/assets/616ddc5d-a2d7-4c1c-b17e-370b10a2814f)
+<img width="1024" height="1024" alt="Gemini_Generated_Image_cvissicvissicvis" src="https://github.com/user-attachments/assets/1bb0208c-1332-4373-b0bf-ad72b2056ba7" />
+<img width="1024" height="1024" alt="Gemini_Generated_Image_xvf6i6xvf6i6xvf6" src="https://github.com/user-attachments/assets/0d8aa73e-da83-48ff-b92f-c418bdcc7b14" />
+
 
 ---
 
